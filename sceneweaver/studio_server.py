@@ -3,20 +3,28 @@
 from __future__ import annotations
 
 import json
+import mimetypes
+import math
 import os
+import re
 import shutil
 import subprocess
 import sys
 import threading
+import time
 import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import math
-from urllib.parse import unquote
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse
 
-from .core import interpret_manuscript, write_overview
+from .core import interpret_manuscript
+from .film import (
+    IMAGE_EXTENSIONS,
+    list_local_visuals,
+    visual_duration,
+    visual_fit_mode,
+)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -105,6 +113,46 @@ class StudioHandler(BaseHTTPRequestHandler):
                 with output.open("rb") as stream:
                     shutil.copyfileobj(stream, self.wfile)
                 return
+            if len(parts) == 5 and parts[3] == "files":
+                job_id = parts[2]
+                filename = unquote(parts[4])
+                if Path(filename).name != filename:
+                    return self._json(400, {"error": "Invalid output filename."})
+                with JOBS_LOCK:
+                    job = JOBS.get(job_id)
+                    output_path = job.get("output") if job else None
+                    status = job.get("status") if job else None
+                if status != "complete" or not output_path:
+                    return self._json(404, {"error": "Completed output file not found."})
+                output_dir = Path(output_path).resolve().parent
+                allowed_root = (ROOT / "productions").resolve()
+                try:
+                    output_dir.relative_to(allowed_root)
+                except ValueError:
+                    return self._json(403, {"error": "Output is outside the project folder."})
+                output = (output_dir / filename).resolve()
+                try:
+                    if output.parent != output_dir:
+                        raise ValueError
+                except ValueError:
+                    return self._json(400, {"error": "Invalid output filename."})
+                if output.suffix.casefold() not in {
+                    ".ass", ".html", ".json", ".mp3", ".mp4", ".srt", ".wav"
+                } or not output.is_file():
+                    return self._json(404, {"error": "Output file is not available."})
+                content_type = mimetypes.guess_type(output.name)[0] or "application/octet-stream"
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(output.stat().st_size))
+                self.send_header(
+                    "Content-Disposition",
+                    f'attachment; filename="{output.name.replace(chr(34), "")}"',
+                )
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                with output.open("rb") as stream:
+                    shutil.copyfileobj(stream, self.wfile)
+                return
             if len(parts) != 3:
                 return self._json(404, {"error": "Route not found."})
             job_id = parts[2]
@@ -151,35 +199,62 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not isinstance(text, str) or not text.strip():
                 raise ValueError("Enter a manuscript before continuing.")
             if route == "/api/preview":
-                return self.preview(text)
+                return self.preview(
+                    text,
+                    data.get("visuals_dir", ""),
+                    data.get("pace", 1.0),
+                )
             if route == "/api/render":
                 return self.start_render(data, text)
             return self._json(404, {"error": "Route not found."})
         except (ValueError, OSError) as error:
             return self._json(400, {"error": str(error)})
 
-    def preview(self, text: str):
+    def preview(self, text: str, visuals_dir: str = "", pace: float = 1.0):
         plan = interpret_manuscript(text)
         if not plan.beats:
             return self._json(400, {"error": "The manuscript has no narration."})
-        words = sum(len(beat.words.split()) for beat in plan.beats)
-        WORK.mkdir(parents=True, exist_ok=True)
-        preview_path = WORK / f"preview-{uuid.uuid4().hex}.html"
-        write_overview(plan, preview_path)
-        beats = [
-            {"direction": beat.direction, "words": beat.words}
-            for beat in plan.beats
-        ]
-        preview_path.unlink(missing_ok=True)
+        if not isinstance(visuals_dir, str):
+            return self._json(400, {"error": "Local visuals path must be text."})
         try:
-            WORK.rmdir()
-        except OSError:
-            pass
+            pace = float(pace)
+        except (TypeError, ValueError):
+            return self._json(400, {"error": "Pace must be a number."})
+        if not math.isfinite(pace) or not 0.5 <= pace <= 2:
+            return self._json(400, {"error": "Pace must be between 0.5 and 2.0."})
+        visuals = list_local_visuals(visuals_dir)
+        beats = []
+        total_words = 0
+        for index, beat in enumerate(plan.beats):
+            words = len(re.findall(r"\b[\w'-]+\b", re.sub(
+                r"\[PAUSE\]", " ", beat.words, flags=re.I)))
+            estimated_duration = words * 60 / (150 * pace)
+            local = visuals[index] if index < len(visuals) else None
+            source_duration = visual_duration(local) if local else None
+            fit_mode = (
+                visual_fit_mode(
+                    source_duration,
+                    estimated_duration,
+                    is_image=local.suffix.casefold() in IMAGE_EXTENSIONS,
+                )
+                if local else None
+            )
+            total_words += words
+            beats.append({
+                "direction": beat.direction,
+                "words": beat.words,
+                "word_count": words,
+                "estimated_duration": round(estimated_duration, 2),
+                "local_visual": local.name if local else None,
+                "visual_duration": round(source_duration, 2)
+                if source_duration is not None else None,
+                "visual_fit": fit_mode,
+            })
         return self._json(200, {
             "title": plan.title,
             "beats": beats,
-            "words": words,
-            "minutes": round(words / 150, 1),
+            "words": total_words,
+            "minutes": round(total_words / (150 * pace), 1),
         })
 
     def start_render(self, data: dict, text: str):
@@ -220,6 +295,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "Music path must be text."})
         if music and not Path(music).expanduser().is_file():
             return self._json(400, {"error": "The selected music file does not exist."})
+        visuals_dir = data.get("visuals_dir", "")
+        if not isinstance(visuals_dir, str):
+            return self._json(400, {"error": "Local visuals path must be text."})
+        if visuals_dir:
+            try:
+                list_local_visuals(visuals_dir)
+            except (OSError, ValueError) as error:
+                return self._json(400, {"error": str(error)})
         voiceover = data.get("voiceover", "")
         if not isinstance(voiceover, str):
             return self._json(400, {"error": "Voiceover path must be text."})
@@ -264,6 +347,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             "--whisper-model", whisper_model,
             "--music-volume", str(volume),
         ]
+        if visuals_dir:
+            command.extend([
+                "--visuals-dir",
+                str(Path(visuals_dir).expanduser().resolve()),
+            ])
         if data.get("vertical"):
             command.append("--vertical")
         if music:
@@ -283,10 +371,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "status": "running",
                 "logs": [],
                 "output": None,
+                "files": [],
                 "error": None,
                 "process": None,
+                "started_at": time.time(),
+                "progress": None,
             }
         environment = os.environ.copy()
+        environment["SCENEWEAVER_STUDIO_PROGRESS"] = "1"
         for variable, field in (
             ("PIXABAY_API_KEY", "pixabay_key"),
             ("PEXELS_API_KEY", "pexels_key"),
@@ -319,6 +411,19 @@ class StudioHandler(BaseHTTPRequestHandler):
                 JOBS[job_id]["process"] = process
             assert process.stdout is not None
             for line in process.stdout:
+                if line.startswith("@@progress "):
+                    try:
+                        event = json.loads(line[len("@@progress "):])
+                    except json.JSONDecodeError:
+                        event = None
+                    if isinstance(event, dict):
+                        with JOBS_LOCK:
+                            job = JOBS[job_id]
+                            job["progress"] = StudioHandler._progress_state(event)
+                            job["logs"].append(
+                                StudioHandler._progress_log(event) + "\n")
+                            job["logs"] = job["logs"][-300:]
+                        continue
                 with JOBS_LOCK:
                     JOBS[job_id]["logs"].append(line)
                     JOBS[job_id]["logs"] = JOBS[job_id]["logs"][-300:]
@@ -332,6 +437,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                     for line in logs.splitlines():
                         if line.startswith("Production: "):
                             JOBS[job_id]["output"] = line.removeprefix("Production: ")
+                    if JOBS[job_id]["output"]:
+                        JOBS[job_id]["files"] = StudioHandler._output_files(
+                            JOBS[job_id]["output"], job_id)
         except OSError as error:
             with JOBS_LOCK:
                 JOBS[job_id]["status"] = "failed"
@@ -341,9 +449,86 @@ class StudioHandler(BaseHTTPRequestHandler):
                 for line in JOBS[job_id]["logs"]:
                     if line.startswith("Production: "):
                         JOBS[job_id]["output"] = line.removeprefix("Production: ").strip()
+                if JOBS[job_id]["status"] == "complete" and JOBS[job_id]["output"]:
+                    JOBS[job_id]["files"] = StudioHandler._output_files(
+                        JOBS[job_id]["output"], job_id)
             # The child has consumed its input; avoid accumulating private scripts.
             for path in WORK.glob(f"{job_id}.txt"):
                 path.unlink(missing_ok=True)
+
+    @staticmethod
+    def _progress_state(event: dict) -> dict:
+        ranges = {
+            "voicing": (0.0, 0.22),
+            "converting": (0.22, 0.27),
+            "whisper": (0.27, 0.48),
+            "mixing": (0.48, 0.52),
+            "footage": (0.52, 0.83),
+            "assembly": (0.83, 0.86),
+            "muxing": (0.86, 1.0),
+        }
+        start, end = ranges.get(event.get("stage"), (0.0, 0.0))
+        fraction = event.get("fraction")
+        if not isinstance(fraction, (int, float)):
+            fraction = 0.5 if event.get("phase") == "segment" else 0.0
+        if event.get("phase") == "segment-start" and event.get("total"):
+            fraction = (float(event.get("current", 1)) - 1) / float(event["total"])
+        fraction = max(0.0, min(1.0, float(fraction)))
+        return {
+            **event,
+            "fraction": fraction,
+            "overall_fraction": round(start + (end - start) * fraction, 4),
+        }
+
+    @staticmethod
+    def _progress_log(event: dict) -> str:
+        labels = {
+            "voicing": "Voicing",
+            "converting": "Voice conversion",
+            "whisper": "Whisper transcription",
+            "mixing": "Audio mix",
+            "footage": "Footage",
+            "assembly": "Timeline assembly",
+            "muxing": "Final mux",
+        }
+        label = labels.get(event.get("stage"), str(event.get("stage", "Progress")))
+        current, total = event.get("current"), event.get("total")
+        if isinstance(total, (int, float)) and total > 0 and isinstance(current, (int, float)):
+            unit = event.get("unit", "")
+            position = f" [{current:g}/{total:g}{unit}]"
+        elif isinstance(current, (int, float)) and current:
+            position = f" · segment {current:g}"
+        else:
+            position = ""
+        elapsed = event.get("elapsed_s")
+        timing = f" · {elapsed:.1f}s elapsed" if isinstance(elapsed, (int, float)) else ""
+        segment = event.get("segment_seconds")
+        if isinstance(segment, (int, float)):
+            timing += f" · {segment:.1f}s segment"
+        audio_seconds = event.get("audio_seconds")
+        if event.get("stage") == "voicing" and isinstance(audio_seconds, (int, float)):
+            timing += f" · {audio_seconds:.2f}s audio"
+        if event.get("stage") == "footage" and isinstance(audio_seconds, (int, float)):
+            timing += f" · {audio_seconds:.2f}s scene"
+        return f"[{label}]{position}{timing}"
+
+    @staticmethod
+    def _output_files(output_path: str, job_id: str) -> list[dict]:
+        output = Path(output_path).resolve()
+        allowed_root = (ROOT / "productions").resolve()
+        try:
+            output.parent.relative_to(allowed_root)
+        except ValueError:
+            return []
+        extensions = {".ass", ".html", ".json", ".mp3", ".mp4", ".srt", ".wav"}
+        files = []
+        for path in sorted(output.parent.iterdir(), key=lambda item: item.name.casefold()):
+            if path.is_file() and path.suffix.casefold() in extensions:
+                files.append({
+                    "name": path.name,
+                    "url": f"/api/jobs/{job_id}/files/{quote(path.name)}",
+                })
+        return files
 
 
 class StudioServer(ThreadingHTTPServer):

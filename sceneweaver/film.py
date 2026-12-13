@@ -3,16 +3,92 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
+import time
 import wave
 from pathlib import Path
+from typing import Sequence
 
 from .core import ProductionPlan
 from .media import search_stock_cue
+from .progress import report_progress
 from .speech import Narrator
+
+
+IMAGE_EXTENSIONS = {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
+VIDEO_EXTENSIONS = {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".webm"}
+LOCAL_VISUAL_EXTENSIONS = IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
+
+
+def list_local_visuals(directory: Path | str | None) -> list[Path]:
+    if directory is None or not str(directory).strip():
+        return []
+    root = Path(directory).expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"Local visuals folder does not exist: {root}")
+    files = [
+        path for path in root.iterdir()
+        if path.is_file() and path.suffix.casefold() in LOCAL_VISUAL_EXTENSIONS
+    ]
+    files.sort(key=lambda path: [
+        (1, int(part)) if part.isdigit() else (0, part.casefold())
+        for part in re.split(r"(\d+)", path.name)
+    ])
+    if not files:
+        raise ValueError(
+            f"No supported images or videos were found in: {root}")
+    return files
+
+
+def visual_duration(source: Path) -> float | None:
+    if source.suffix.casefold() in IMAGE_EXTENSIONS:
+        return None
+    import av
+
+    try:
+        with av.open(str(source)) as container:
+            if container.duration:
+                duration = container.duration / av.time_base
+                if duration > 0:
+                    return float(duration)
+            for stream in container.streams.video:
+                if stream.duration and stream.time_base:
+                    duration = float(stream.duration * stream.time_base)
+                    if duration > 0:
+                        return duration
+    except av.error.FFmpegError as error:
+        raise ValueError(f"Could not inspect local visual {source.name}: {error}") from error
+    return None
+
+
+def visual_fit_mode(source_duration: float | None, target_duration: float,
+                    is_image: bool = False) -> str:
+    if is_image:
+        return "held"
+    if source_duration is None:
+        return "fit-to-voice"
+    if source_duration < target_duration - 0.05:
+        return "looped"
+    if source_duration > target_duration + 0.05:
+        return "trimmed"
+    return "matched"
+
+
+def scene_frame_counts(durations: Sequence[float], fps: int = 30) -> list[int]:
+    counts = []
+    elapsed = 0.0
+    boundary = 0
+    for duration in durations:
+        elapsed += duration
+        next_boundary = math.floor(elapsed * fps + 0.5)
+        count = max(1, next_boundary - boundary)
+        counts.append(count)
+        boundary += count
+    return counts
 
 
 class FilmBuilder:
@@ -39,6 +115,8 @@ class FilmBuilder:
         vertical: bool = False,
         provider: str = "auto",
         voice_track: Path | None = None,
+        scene_durations: Sequence[float] | None = None,
+        visuals_dir: Path | None = None,
         music: Path | None = None,
         music_volume: float = 0.12,
         subtitles: Path | None = None,
@@ -48,18 +126,58 @@ class FilmBuilder:
         cache.mkdir(parents=True, exist_ok=True)
         voice_track = voice_track or destination / "narration.wav"
         if not voice_track.is_file():
-            Narrator(self.project_root).narrate(
-                "\n".join(beat.words for beat in plan.beats),
+            _, generated_durations = Narrator(self.project_root).narrate_segments(
+                [beat.words for beat in plan.beats],
                 voice_track,
                 voice,
                 pace,
                 cache=cache,
             )
+            if scene_durations is None:
+                scene_durations = generated_durations
         with wave.open(str(voice_track), "rb") as source:
             duration = source.getnframes() / source.getframerate()
         if duration <= 0:
             raise ValueError("Narration audio has no duration.")
 
+        durations_measured = scene_durations is not None
+        weights = [
+            max(1, len(re.findall(r"\b[\w'-]+\b", re.sub(
+                r"\[PAUSE\]", " ", beat.words, flags=re.I))))
+            for beat in plan.beats
+        ]
+        if scene_durations is None:
+            total_weight = max(1, sum(weights))
+            scene_durations = [
+                duration * weight / total_weight for weight in weights
+            ]
+            if scene_durations:
+                scene_durations[-1] = duration - sum(scene_durations[:-1])
+        elif (
+            len(scene_durations) != len(plan.beats)
+            or any(not math.isfinite(item) or item <= 0 for item in scene_durations)
+            or sum(scene_durations) <= 0
+        ):
+            raise ValueError(
+                "Scene durations must be positive and match the scene count."
+            )
+        else:
+            ratio = duration / sum(scene_durations)
+            scene_durations = [item * ratio for item in scene_durations]
+            scene_durations[-1] = duration - sum(scene_durations[:-1])
+        frame_counts = scene_frame_counts(scene_durations)
+        visuals = list_local_visuals(visuals_dir)
+        visual_metadata = [
+            {
+                "path": str(path),
+                "size": path.stat().st_size,
+                "modified": path.stat().st_mtime_ns,
+            }
+            for path in visuals
+        ]
+
+        mix_started = time.monotonic()
+        report_progress("mixing", 0, 1, phase="started", started_at=mix_started)
         final_audio = self._mix_audio(
             voice_track,
             destination,
@@ -67,6 +185,7 @@ class FilmBuilder:
             volume=music_volume,
             duration=duration,
         )
+        report_progress("mixing", 1, 1, phase="complete", started_at=mix_started)
         width, height = (1080, 1920) if vertical else (1920, 1080)
         cache_key = self._render_key(
             plan, vertical, provider, duration,
@@ -74,6 +193,8 @@ class FilmBuilder:
                 os.environ.get("PIXABAY_API_KEY") or
                 os.environ.get("PEXELS_API_KEY")
             ),
+            scene_durations=scene_durations,
+            visual_metadata=visual_metadata,
         )
         work = destination / "scenes" / cache_key
         work.mkdir(parents=True, exist_ok=True)
@@ -85,28 +206,67 @@ class FilmBuilder:
                 (work / "manifest.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        weights = [
-            max(1, len(re.findall(r"\b[\w'-]+\b", beat.words.replace("[PAUSE]", " "))))
-            for beat in plan.beats
-        ]
-        total_weight = max(1, sum(weights))
-        elapsed = 0.0
-        for number, (beat, weight) in enumerate(zip(plan.beats, weights), 1):
-            shot_duration = duration * weight / total_weight
-            if number == len(plan.beats):
-                shot_duration = duration - elapsed
-            elapsed += shot_duration
+        footage_started = time.monotonic()
+        report_progress(
+            "footage", 0, len(plan.beats), phase="started",
+            started_at=footage_started,
+        )
+        for number, (beat, shot_duration, frame_count) in enumerate(
+            zip(plan.beats, scene_durations, frame_counts), 1
+        ):
+            segment_started = time.monotonic()
             clip = work / f"beat-{number:03d}.mp4"
+            local = visuals[number - 1] if number <= len(visuals) else None
+            source_duration = visual_duration(local) if local else None
+            local_fit = (
+                visual_fit_mode(
+                    source_duration, shot_duration,
+                    is_image=local.suffix.casefold() in IMAGE_EXTENSIONS,
+                )
+                if local else None
+            )
+            report_progress(
+                "footage", number, len(plan.beats), phase="segment-start",
+                started_at=footage_started, segment=number,
+                audio_seconds=round(shot_duration, 3),
+                visual=local.name if local else None,
+                visual_duration=source_duration,
+                visual_fit=local_fit,
+                duration_source="measured" if durations_measured else "estimated",
+            )
             if not clip.is_file() or clip.stat().st_size == 0:
-                stock = search_stock_cue(
-                    beat.direction, cache, provider=provider, vertical=vertical)
-                if stock and stock.is_file():
-                    self._make_stock_clip(stock, clip, width, height, shot_duration)
+                stock = None
+                if not local:
+                    stock = search_stock_cue(
+                        beat.direction, cache, provider=provider, vertical=vertical)
+                if local:
+                    self._make_local_clip(
+                        local, clip, width, height, frame_count)
+                    manifest_entry = {
+                        "beat": number,
+                        "direction": beat.direction,
+                        "provider": "local",
+                        "local_visual": local.name,
+                        "source_duration": source_duration,
+                        "voice_duration": shot_duration,
+                        "duration_source": (
+                            "measured" if durations_measured else "estimated"
+                        ),
+                        "fit_mode": local_fit,
+                    }
+                elif stock and stock.is_file():
+                    self._make_stock_clip(
+                        stock, clip, width, height, frame_count)
                     manifest_entry = {
                         "beat": number,
                         "direction": beat.direction,
                         "provider": stock.parent.name,
                         "cached_file": str(stock),
+                        "voice_duration": shot_duration,
+                        "duration_source": (
+                            "measured" if durations_measured else "estimated"
+                        ),
+                        "fit_mode": "looped-or-trimmed",
                     }
                     try:
                         manifest_entry.update(json.loads(
@@ -115,11 +275,16 @@ class FilmBuilder:
                         pass
                 else:
                     self._make_generated_clip(
-                        clip, width, height, shot_duration, number, beat.direction)
+                        clip, width, height, frame_count, number, beat.direction)
                     manifest_entry = {
                         "beat": number,
                         "direction": beat.direction,
                         "provider": "generated",
+                        "voice_duration": shot_duration,
+                        "duration_source": (
+                            "measured" if durations_measured else "estimated"
+                        ),
+                        "fit_mode": "matched",
                     }
             else:
                 manifest_entry = (
@@ -133,15 +298,32 @@ class FilmBuilder:
                 )
             manifest.append(manifest_entry)
             timeline.append(clip)
+            report_progress(
+                "footage", number, len(plan.beats), phase="segment",
+                started_at=footage_started,
+                segment_seconds=round(time.monotonic() - segment_started, 2),
+                audio_seconds=round(shot_duration, 3),
+                visual=local.name if local else None,
+                visual_duration=source_duration,
+                visual_fit=local_fit,
+                duration_source="measured" if durations_measured else "estimated",
+                provider=manifest_entry.get("provider"),
+            )
 
         (work / "manifest.json").write_text(
             json.dumps(manifest, indent=2), encoding="utf-8")
         (destination / "media_manifest.json").write_text(
             json.dumps(manifest, indent=2), encoding="utf-8")
+        assembly_started = time.monotonic()
+        report_progress("assembly", 0, 1, phase="started",
+                        started_at=assembly_started)
         picture = self._join_clips(timeline, destination)
+        report_progress("assembly", 1, 1, phase="complete",
+                        started_at=assembly_started)
         output = destination / f"{self.safe_name(plan.title)}.mp4"
         command = [
-            self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            self.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostats",
+            "-progress", "pipe:1", "-y",
             "-i", str(picture), "-i", str(final_audio),
             "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264",
             "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "192k",
@@ -164,7 +346,37 @@ class FilmBuilder:
                 "':force_style='FontName=Arial,FontSize=46,Outline=3,Shadow=1,Alignment=2,MarginV=70'",
             ])
         command.append(str(output))
-        subprocess.run(command, check=True)
+        mux_started = time.monotonic()
+        report_progress(
+            "muxing", 0, duration, phase="started",
+            started_at=mux_started, unit="s",
+        )
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if process.stdout is not None:
+            with process.stdout:
+                for line in process.stdout:
+                    if line.startswith("out_time_us="):
+                        try:
+                            current = float(line.partition("=")[2].strip()) / 1_000_000
+                        except ValueError:
+                            continue
+                        report_progress(
+                            "muxing", min(current, duration), duration,
+                            phase="progress", started_at=mux_started, unit="s",
+                        )
+        code = process.wait()
+        if code:
+            raise subprocess.CalledProcessError(code, command)
+        report_progress(
+            "muxing", duration, duration, phase="complete",
+            started_at=mux_started, unit="s",
+        )
         if subtitles and subtitles.is_file():
             shutil.copyfile(subtitles, destination / f"{self.safe_name(plan.title)}.srt")
             ass_file = subtitles.with_suffix(".ass")
@@ -204,7 +416,7 @@ class FilmBuilder:
         return mixed
 
     def _make_stock_clip(self, source: Path, target: Path, width: int,
-                         height: int, duration: float) -> None:
+                         height: int, frame_count: int) -> None:
         subprocess.run([
             self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
             "-stream_loop", "-1", "-i", str(source),
@@ -214,13 +426,34 @@ class FilmBuilder:
                 "zoompan=z='min(zoom+0.0004,1.08)':d=1:s="
                 f"{width}x{height}:fps=30"
             ),
-            "-t", f"{duration:.3f}", "-an", "-r", "30",
+            "-frames:v", str(frame_count), "-an", "-r", "30",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+            "-pix_fmt", "yuv420p", str(target),
+        ], check=True)
+
+    def _make_local_clip(self, source: Path, target: Path, width: int,
+                         height: int, frame_count: int) -> None:
+        is_image = source.suffix.casefold() in IMAGE_EXTENSIONS
+        input_options = (
+            ["-loop", "1", "-framerate", "30", "-i", str(source)]
+            if is_image else
+            ["-stream_loop", "-1", "-i", str(source)]
+        )
+        subprocess.run([
+            self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            *input_options,
+            "-vf", (
+                f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height},setsar=1,fps=30"
+            ),
+            "-frames:v", str(frame_count),
+            "-an", "-r", "30",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
             "-pix_fmt", "yuv420p", str(target),
         ], check=True)
 
     def _make_generated_clip(self, target: Path, width: int, height: int,
-                             duration: float, number: int, direction: str) -> None:
+                             frame_count: int, number: int, direction: str) -> None:
         palette = ("0x1f3657", "0x5a2f3d", "0x31584a", "0x4b3f61")
         color = palette[(number - 1) % len(palette)]
         filters = (
@@ -243,7 +476,8 @@ class FilmBuilder:
             self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
             "-f", "lavfi", "-i",
             f"color=c={color}:s={width}x{height}:r=30",
-            "-vf", filters, "-t", f"{duration:.3f}",
+            "-vf", filters,
+            "-frames:v", str(frame_count),
             "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
             "-pix_fmt", "yuv420p", str(target),
         ], check=True)
@@ -286,12 +520,18 @@ class FilmBuilder:
     @staticmethod
     def _render_key(
         plan: ProductionPlan, vertical: bool, provider: str, duration: float,
-        stock_enabled: bool,
+        stock_enabled: bool, *,
+        scene_durations: Sequence[float] | None = None,
+        visual_metadata: list[dict] | None = None,
     ) -> str:
         import hashlib
         payload = "\n".join(
             f"{beat.direction}\0{beat.words}" for beat in plan.beats
         ) + f"\0{vertical}\0{provider}\0{duration:.3f}\0{stock_enabled}"
+        payload += "\0" + json.dumps(
+            list(scene_durations or []), separators=(",", ":"))
+        payload += "\0" + json.dumps(
+            visual_metadata or [], sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
     @staticmethod

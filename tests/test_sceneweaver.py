@@ -3,6 +3,8 @@ import unittest
 import json
 import socket
 import sys
+import struct
+import subprocess
 import threading
 import wave
 from pathlib import Path
@@ -20,7 +22,7 @@ from sceneweaver.core import (
     write_overview,
 )
 from sceneweaver.captions import SubtitleWriter, stamp, write_karaoke_ass
-from sceneweaver.film import FilmBuilder
+from sceneweaver.film import FilmBuilder, scene_frame_counts
 from sceneweaver import media
 from sceneweaver import studio_server
 from sceneweaver.studio_server import StudioHandler, StudioServer
@@ -28,6 +30,11 @@ from sceneweaver.cli import main as cli_main
 
 
 class SceneWeaverCoreTests(unittest.TestCase):
+    def test_scene_frames_round_cumulative_boundaries_without_drift(self):
+        counts = scene_frame_counts([0.3, 0.3, 0.4])
+        self.assertEqual(counts, [9, 9, 12])
+        self.assertEqual(sum(counts), 30)
+
     def test_manuscript_has_distinct_shot_beats(self):
         plan = interpret_manuscript(
             "TITLE: A Bright Idea\n"
@@ -76,6 +83,27 @@ class SceneWeaverCoreTests(unittest.TestCase):
             self.assertIn("github.com", str(raised.exception))
             self.assertFalse(partial.exists())
 
+    def test_narrator_returns_measured_duration_for_each_scene(self):
+        narrator = speech.Narrator(Path("."))
+        engine = Mock()
+        engine.create.side_effect = [
+            (speech.np.ones(240, dtype=speech.np.float32), 24000),
+            (speech.np.ones(480, dtype=speech.np.float32), 24000),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "narration.wav"
+            with patch.object(narrator, "load", return_value=engine):
+                duration, segment_durations = narrator.narrate_segments(
+                    ["First scene.", "Second scene."],
+                    target,
+                    "af_heart",
+                    1.0,
+                )
+            self.assertEqual(len(segment_durations), 2)
+            self.assertAlmostEqual(sum(segment_durations), duration, places=6)
+            self.assertAlmostEqual(segment_durations[0], 0.01, places=2)
+            self.assertAlmostEqual(segment_durations[1], 0.44, places=2)
+
     def test_cli_reports_voice_asset_download_failure_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -84,7 +112,7 @@ class SceneWeaverCoreTests(unittest.TestCase):
             error = speech.VoiceAssetDownloadError(
                 "Could not download speech model. Check DNS settings."
             )
-            with patch("sceneweaver.cli.Narrator.narrate", side_effect=error):
+            with patch("sceneweaver.cli.Narrator.narrate_segments", side_effect=error):
                 with self.assertRaises(SystemExit) as raised:
                     cli_main([
                         str(script),
@@ -119,7 +147,11 @@ class SceneWeaverCoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             voice_track = root / "narration.wav"
-            voice_track.touch()
+            with wave.open(str(voice_track), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 12000)
             destination = root / "captions"
             with patch.dict(sys.modules, {"faster_whisper": whisper}):
                 result = SubtitleWriter().create(voice_track, destination)
@@ -174,6 +206,60 @@ class MediaProviderTests(unittest.TestCase):
 
 
 class FilmRenderSmokeTests(unittest.TestCase):
+    def test_local_stills_and_clips_fit_the_voice_segments(self):
+        try:
+            import av
+            import imageio_ffmpeg
+        except ImportError:
+            self.skipTest("PyAV and imageio-ffmpeg are required")
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            visuals = root / "visuals"
+            visuals.mkdir()
+            bmp = (
+                b"BM" + struct.pack("<IHHI", 58, 0, 0, 54)
+                + struct.pack("<IiiHHIIiiII", 40, 1, 1, 1, 24, 0, 4,
+                              2835, 2835, 0, 0)
+                + bytes((0, 0, 255, 0))
+            )
+            (visuals / "scene-1.bmp").write_bytes(bmp)
+            for name, duration in (("scene-2.mp4", 0.15), ("scene-3.mp4", 0.8)):
+                subprocess.run([
+                    ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", "color=c=blue:s=64x64:r=30",
+                    "-t", str(duration), "-an", "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", str(visuals / name),
+                ], check=True)
+            audio = root / "narration.wav"
+            with wave.open(str(audio), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 24000)
+            plan = ProductionPlan("Local Visual Fit", [
+                Beat("still", "One."), Beat("short", "Two."),
+                Beat("long", "Three."),
+            ])
+            output = FilmBuilder(root, ffmpeg=ffmpeg).build(
+                plan,
+                root / "render",
+                root / "cache",
+                provider="none",
+                voice_track=audio,
+                scene_durations=[0.3, 0.3, 0.4],
+                visuals_dir=visuals,
+            )
+            manifest = json.loads(
+                (output.parent / "media_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                [scene["fit_mode"] for scene in manifest],
+                ["held", "looped", "trimmed"],
+            )
+            with av.open(str(output)) as rendered:
+                duration = rendered.duration / av.time_base
+            self.assertAlmostEqual(duration, 1.0, delta=0.1)
+
     def test_creates_a_real_mp4_from_generated_scenery(self):
         try:
             import imageio_ffmpeg
@@ -270,6 +356,7 @@ class FilmRenderSmokeTests(unittest.TestCase):
             ])
             self.assertEqual(result, 0)
             self.assertTrue((root / "output" / "CLI-Smoke" / "CLI Smoke.mp4").is_file())
+            self.assertTrue((root / "output" / "CLI-Smoke" / "storyboard.html").is_file())
 
 
 class LocalStudioRoutesTests(unittest.TestCase):
@@ -300,23 +387,34 @@ class LocalStudioRoutesTests(unittest.TestCase):
         status, _, content = self.request("GET", "/")
         self.assertEqual(status, 200)
         self.assertIn(b"SceneWeaver", content)
+        self.assertIn(b'rel="icon"', content)
         status, content_type, content = self.request("GET", "/favicon.svg")
         self.assertEqual(status, 200)
         self.assertEqual(content_type, "image/svg+xml")
         self.assertIn(b"<svg", content)
 
     def test_preview_api_returns_parsed_beats(self):
-        body = json.dumps({
-            "script": "TITLE: Local Preview\n[SHOT: blue lake]\nA quiet scene."
-        })
-        status, _, content = self.request(
-            "POST", "/api/preview", body,
-            {"Content-Type": "application/json",
-             "Host": f"127.0.0.1:{self.port}"})
+        with tempfile.TemporaryDirectory() as directory:
+            visuals = Path(directory) / "visuals"
+            visuals.mkdir()
+            (visuals / "scene-1.png").write_bytes(b"still-placeholder")
+            body = json.dumps({
+                "script": "TITLE: Local Preview\n[SHOT: blue lake]\nA quiet scene.",
+                "visuals_dir": str(visuals),
+                "pace": 2.0,
+            })
+            status, _, content = self.request(
+                "POST", "/api/preview", body,
+                {"Content-Type": "application/json",
+                 "Host": f"127.0.0.1:{self.port}"})
         result = json.loads(content)
         self.assertEqual(status, 200)
         self.assertEqual(result["title"], "Local Preview")
         self.assertEqual(result["beats"][0]["direction"], "blue lake")
+        self.assertEqual(result["beats"][0]["word_count"], 3)
+        self.assertEqual(result["beats"][0]["estimated_duration"], 0.6)
+        self.assertEqual(result["beats"][0]["local_visual"], "scene-1.png")
+        self.assertEqual(result["beats"][0]["visual_fit"], "held")
 
     def test_api_config_lists_installed_local_voice_models(self):
         status, _, content = self.request("GET", "/api/config")
@@ -331,6 +429,8 @@ class LocalStudioRoutesTests(unittest.TestCase):
             output_dir.mkdir(parents=True)
             video = output_dir / "sample.mp4"
             video.write_bytes(b"mp4-data")
+            audio = output_dir / "narration.wav"
+            audio.write_bytes(b"wav-data")
             with patch.object(studio_server, "ROOT", root):
                 with studio_server.JOBS_LOCK:
                     studio_server.JOBS[job_id] = {
@@ -340,14 +440,35 @@ class LocalStudioRoutesTests(unittest.TestCase):
                         "output": str(video),
                     }
                 try:
+                    files = studio_server.StudioHandler._output_files(
+                        str(video), job_id)
+                    self.assertEqual(
+                        {file["name"] for file in files},
+                        {"sample.mp4", "narration.wav"},
+                    )
                     status, content_type, content = self.request(
                         "GET", f"/api/jobs/{job_id}/download")
                     self.assertEqual(status, 200)
                     self.assertEqual(content_type, "video/mp4")
                     self.assertEqual(content, b"mp4-data")
+                    status, content_type, content = self.request(
+                        "GET", f"/api/jobs/{job_id}/files/narration.wav")
+                    self.assertEqual(status, 200)
+                    self.assertTrue(content_type.startswith("audio/"))
+                    self.assertEqual(content, b"wav-data")
                 finally:
                     with studio_server.JOBS_LOCK:
                         studio_server.JOBS.pop(job_id, None)
+
+    def test_progress_events_include_a_weighted_overall_fraction(self):
+        progress = studio_server.StudioHandler._progress_state({
+            "stage": "footage",
+            "current": 2,
+            "total": 4,
+            "phase": "segment",
+            "fraction": 0.5,
+        })
+        self.assertEqual(progress["overall_fraction"], 0.675)
 
     def test_cross_origin_request_is_rejected(self):
         body = json.dumps({"script": "some script"})

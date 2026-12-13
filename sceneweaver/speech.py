@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
 import sys
+import time
 import urllib.error
 import urllib.request
 import wave
 from pathlib import Path
+from typing import Sequence
 
 import numpy as np
+
+from .progress import report_progress
 
 
 class VoiceAssetDownloadError(RuntimeError):
@@ -40,10 +45,26 @@ class Narrator:
 
     def narrate(self, text: str, target: Path, voice: str,
                 pace: float, cache: Path | None = None) -> float:
+        duration, _ = self.narrate_segments(
+            [text], target, voice, pace, cache=cache)
+        return duration
+
+    def narrate_segments(
+        self,
+        segments: Sequence[str],
+        target: Path,
+        voice: str,
+        pace: float,
+        cache: Path | None = None,
+    ) -> tuple[float, list[float]]:
         if not 0.5 <= pace <= 2.0:
             raise ValueError("Narration pace must be between 0.5 and 2.0.")
+        if not segments or not any(segment.strip() for segment in segments):
+            raise ValueError("Cannot synthesize an empty narration.")
+        text = "\n".join(segments)
+        stage_started = time.monotonic()
         fingerprint = hashlib.sha256(
-            f"{text}\0{voice}\0{pace}".encode("utf-8")
+            f"scene-segments-v1\0{text}\0{voice}\0{pace}".encode("utf-8")
         ).hexdigest()
         cached = cache / "voice" / f"{fingerprint}.wav" if cache else None
         if cached and cached.is_file():
@@ -51,21 +72,66 @@ class Narrator:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(cached, target)
             with wave.open(str(target), "rb") as audio:
-                return audio.getnframes() / audio.getframerate()
+                duration = audio.getnframes() / audio.getframerate()
+            segment_durations = self._cached_segment_durations(
+                cached, segments, duration)
+            for index, segment_duration in enumerate(segment_durations, 1):
+                report_progress(
+                    "voicing", index, len(segments), phase="segment",
+                    started_at=stage_started, segment_seconds=0.0,
+                    audio_seconds=round(segment_duration, 3), cached=True,
+                )
+            report_progress(
+                "voicing", len(segments), len(segments), phase="complete",
+                started_at=stage_started, audio_seconds=round(duration, 3),
+                cached=True,
+            )
+            return duration, segment_durations
 
         print("[narration] Loading local speech model…", flush=True)
+        report_progress(
+            "voicing", 0, len(segments), phase="started", started_at=stage_started)
         engine = self.load()
         frames = []
         sample_rate = 24000
-        for passage in re.split(r"\[PAUSE\]", text, flags=re.I):
-            for sentence in re.split(r"(?<=[.!?])\s+", passage.strip()):
-                if sentence:
-                    samples, sample_rate = engine.create(
-                        sentence, voice=voice, speed=pace, lang="en-us"
-                    )
-                    frames.append(np.asarray(samples, dtype=np.float32))
-            if passage.strip():
-                frames.append(np.zeros(int(sample_rate * 0.42), dtype=np.float32))
+        segment_durations = []
+        last_content_segment = max(
+            (index for index, segment in enumerate(segments) if segment.strip()),
+            default=-1,
+        )
+        for index, segment in enumerate(segments, 1):
+            segment_started = time.monotonic()
+            report_progress(
+                "voicing", index, len(segments), phase="segment-start",
+                started_at=stage_started, segment=index,
+            )
+            segment_frames = []
+            passages = re.split(r"\[PAUSE\]", segment, flags=re.I)
+            for passage_index, passage in enumerate(passages):
+                for sentence in re.split(r"(?<=[.!?])\s+", passage.strip()):
+                    if sentence:
+                        samples, sample_rate = engine.create(
+                            sentence, voice=voice, speed=pace, lang="en-us"
+                        )
+                        segment_frames.append(
+                            np.asarray(samples, dtype=np.float32))
+                is_pause = passage_index < len(passages) - 1
+                is_final_passage = (
+                    index - 1 == last_content_segment
+                    and passage_index == len(passages) - 1
+                )
+                if passage.strip() and (is_pause or is_final_passage):
+                    segment_frames.append(
+                        np.zeros(int(sample_rate * 0.42), dtype=np.float32))
+            segment_duration = sum(len(frame) for frame in segment_frames) / sample_rate
+            segment_durations.append(segment_duration)
+            frames.extend(segment_frames)
+            report_progress(
+                "voicing", index, len(segments), phase="segment",
+                started_at=stage_started,
+                segment_seconds=round(time.monotonic() - segment_started, 2),
+                audio_seconds=round(segment_duration, 3),
+            )
         if not frames:
             raise ValueError("Cannot synthesize an empty narration.")
         samples = np.concatenate(frames)
@@ -81,7 +147,45 @@ class Narrator:
             temporary = cached.with_suffix(".part")
             shutil.copyfile(target, temporary)
             temporary.replace(cached)
-        return len(pcm) / float(sample_rate)
+            self._write_segment_durations(cached, segment_durations)
+        duration = len(pcm) / float(sample_rate)
+        report_progress(
+            "voicing", len(segments), len(segments), phase="complete",
+            started_at=stage_started, audio_seconds=round(duration, 3),
+        )
+        return duration, segment_durations
+
+    @staticmethod
+    def _cached_segment_durations(
+        cached: Path, segments: Sequence[str], duration: float,
+    ) -> list[float]:
+        metadata = cached.with_suffix(".json")
+        try:
+            values = json.loads(metadata.read_text(encoding="utf-8"))
+            durations = values["segment_durations"]
+            if (isinstance(durations, list) and len(durations) == len(segments)
+                    and all(isinstance(value, (int, float)) and value >= 0
+                            for value in durations)
+                    and abs(sum(durations) - duration) < 0.05):
+                return [float(value) for value in durations]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        weights = [
+            max(1, len(re.findall(r"\b[\w'-]+\b", re.sub(
+                r"\[PAUSE\]", " ", segment, flags=re.I))))
+            for segment in segments
+        ]
+        total = sum(weights)
+        return [duration * weight / total for weight in weights]
+
+    @staticmethod
+    def _write_segment_durations(cached: Path, durations: list[float]) -> None:
+        metadata = cached.with_suffix(".json")
+        temporary = metadata.with_suffix(".json.part")
+        temporary.write_text(json.dumps({
+            "segment_durations": durations,
+        }), encoding="utf-8")
+        temporary.replace(metadata)
 
 
 def ensure_voice_assets(project_root: Path) -> None:

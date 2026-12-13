@@ -6,7 +6,8 @@
    (`[VISUAL: ...]` from existing scripts is also accepted).
 2. Preview the production plan before any model download or rendering.
 3. Choose narration voice and pace, landscape or vertical output, and a stock
-   provider.
+   provider. Optionally point the studio or CLI at a folder of local scene
+   visuals.
 4. Optionally add background music and word-timed subtitles.
 5. Render a project folder containing an MP4, SRT, scene clips, and a media
    manifest.
@@ -44,6 +45,7 @@ python -m sceneweaver.cli MANUSCRIPT
   --rvc-pitch 0
   --music path/to/music.mp3
   --music-volume 0.12
+  --visuals-dir path/to/scene-visuals
   --provider auto|pixabay|pexels|none
   --device auto|cpu|cuda
   --whisper-model tiny|base|small|medium|large-v3
@@ -62,6 +64,22 @@ For the Applio round trip, run once with `--narration-only`, convert the
 resulting narration WAV externally, then render the converted audio with
 `--voiceover path/to/converted.wav`.
 
+## Local visuals and timing
+
+The studio's local media folder field and CLI `--visuals-dir` accept a folder
+containing one image or video per scene. Files are assigned in natural filename
+order (`scene-1.png`, `scene-2.mp4`, etc.); local files take priority and
+unmatched scenes continue using the selected stock/generated fallback.
+Still images are held for their scene's voiced duration. Short videos loop;
+long videos are trimmed. The storyboard preview estimates voice duration from
+word count and flags expected looping or trimming; actual synthesized
+per-scene durations are used during rendering.
+
+The studio reports elapsed time and a live, stage-weighted ETA for voicing,
+Whisper transcription, footage, and muxing. Completed production files,
+including the storyboard/production plan, narration WAV, subtitles, manifest,
+and MP4, are available in the Finished files dock.
+
 ## Outputs
 
 Each title gets its own directory below the output root:
@@ -73,6 +91,7 @@ productions/
     ├── The Quiet Power of Small Habits.srt
     ├── The Quiet Power of Small Habits.ass
     ├── production-plan.html
+    ├── storyboard.html (download-friendly alias)
     ├── media_manifest.json
     ├── narration.wav
     ├── mixed-audio.wav (if music was selected)

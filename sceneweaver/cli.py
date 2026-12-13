@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import shutil
+import time
 from pathlib import Path
 
 from .core import interpret_manuscript, project_name, write_overview
 from .film import FilmBuilder
 from .captions import SubtitleWriter
+from .progress import report_progress
 from .speech import Narrator, VoiceAssetDownloadError
 from .voice_conversion import RVCConverter
 
@@ -38,6 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--burn-captions", action="store_true")
     parser.add_argument("--music", type=Path)
     parser.add_argument("--music-volume", type=float, default=0.12)
+    parser.add_argument(
+        "--visuals-dir", type=Path,
+        help="use ordered local images/videos for scenes before stock or generated visuals",
+    )
     parser.add_argument("--voiceover", "--finish-audio", type=Path,
                         help="use an existing WAV (for example, converted in Applio)")
     parser.add_argument("--rvc-model", help="convert Kokoro narration with this rvc_models/*.pth")
@@ -80,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     destination = Path(args.output).resolve() / project_name(plan.title)
     destination.mkdir(parents=True, exist_ok=True)
     overview = write_overview(plan, destination / "production-plan.html")
+    shutil.copyfile(overview, destination / "storyboard.html")
     print(f"Preview: {overview}")
     if args.preview:
         return 0
@@ -90,12 +98,13 @@ def main(argv: list[str] | None = None) -> int:
         narration = args.voiceover.expanduser().resolve()
         if not narration.is_file():
             raise SystemExit(f"Voiceover WAV does not exist: {narration}")
+        scene_durations = None
     else:
         narration = destination / "narration.wav"
         print("[narration] Preparing voice track.", flush=True)
         try:
-            Narrator(root).narrate(
-                "\n".join(beat.words for beat in plan.beats),
+            _, scene_durations = Narrator(root).narrate_segments(
+                [beat.words for beat in plan.beats],
                 narration,
                 args.voice,
                 args.pace,
@@ -104,6 +113,9 @@ def main(argv: list[str] | None = None) -> int:
         except VoiceAssetDownloadError as error:
             raise SystemExit(str(error)) from None
     if args.rvc_model:
+        conversion_started = time.monotonic()
+        report_progress("converting", 0, 1, phase="started",
+                        started_at=conversion_started)
         narration = RVCConverter(root / "rvc_models").convert(
             narration,
             destination / "converted-narration.wav",
@@ -111,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
             args.rvc_pitch,
             args.device,
         )
+        report_progress("converting", 1, 1, phase="complete",
+                        started_at=conversion_started)
     if args.narration_only:
         print(f"Narration WAV: {narration}")
         return 0
@@ -132,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
         vertical=args.vertical,
         provider=args.provider,
         voice_track=narration,
+        scene_durations=scene_durations,
+        visuals_dir=args.visuals_dir,
         music=args.music,
         music_volume=args.music_volume,
         subtitles=subtitle_path,

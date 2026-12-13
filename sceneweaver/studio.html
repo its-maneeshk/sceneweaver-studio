@@ -7,172 +7,301 @@
   <title>SceneWeaver Studio</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
-    :root{color-scheme:light;--ink:#17231e;--muted:#75817a;--paper:#f5f4ed;
-      --panel:#fffefa;--line:#e4e6dc;--green:#287458;--mint:#dcefe4;--orange:#e7a44d}
+    :root{color-scheme:light;--ink:#17231e;--muted:#75817a;--paper:#f1f3ef;
+      --panel:#fff;--line:#dfe6df;--green:#287458;--mint:#dcefe4;--orange:#e7a44d;
+      --navy:#14231f;--red:#bd5147}
     *{box-sizing:border-box}
     body{margin:0;background:var(--paper);color:var(--ink);
-      font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-    header{background:#14231f;color:#f6f7ed;padding:18px max(24px,calc((100vw - 1180px)/2));
-      display:flex;align-items:center;justify-content:space-between}
-    .brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:-.03em}
-    .brand img{width:36px;height:36px}
-    .local{color:#c3d6c9;font-size:12px;display:flex;align-items:center;gap:8px}
-    .dot{width:8px;height:8px;background:#8de0ad;border-radius:99px}
-    main{max-width:1180px;margin:36px auto;padding:0 24px}
-    .hero{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:24px}
-    .eyebrow{text-transform:uppercase;letter-spacing:.13em;color:var(--green);
-      font-size:11px;font-weight:800}
-    h1{font-size:clamp(29px,4vw,43px);line-height:1.05;letter-spacing:-.055em;margin:8px 0}
-    .hero p{color:var(--muted);max-width:620px;margin:0}
-    .badge{background:var(--mint);color:#23543d;border-radius:999px;padding:8px 13px;
-      font-size:12px;font-weight:700;white-space:nowrap}
-    .layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,.8fr);gap:20px}
-    .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;
-      box-shadow:0 10px 28px #2336220a}
-    .editor-card{padding:20px}
-    .card-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-    h2{font-size:15px;margin:0;letter-spacing:-.02em}
-    .hint{font-size:12px;color:var(--muted)}
-    textarea{width:100%;height:390px;resize:vertical;border:1px solid var(--line);
-      border-radius:12px;padding:16px;background:#fbfaf6;color:#29332e;
+      font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    button,input,select,textarea{font:inherit}
+    .topbar{position:sticky;top:0;z-index:5;display:grid;align-items:center;
+      grid-template-columns:190px minmax(140px,1fr) minmax(170px,auto) 76px 76px auto;
+      gap:22px;min-height:76px;padding:12px 28px;background:var(--navy);color:#f6f7ed;
+      box-shadow:0 6px 24px #0e201b2b}
+    .brand{display:flex;align-items:center;gap:11px;min-width:0}
+    .brand img{width:38px;height:38px}
+    .brand strong{display:block;font-size:16px;letter-spacing:-.03em}
+    .brand small,.project small,.clock small{display:block;color:#aabbb0;
+      font-size:9px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+    .project{min-width:0;border-left:1px solid #ffffff20;padding-left:22px}
+    .project strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+      font-size:14px}
+    .runtime{display:flex;align-items:center;gap:10px;min-width:0}
+    .runtime strong{display:block;font-size:12px}
+    .runtime small{display:block;color:#aabbb0;font-size:11px}
+    .dot{width:9px;height:9px;flex:none;border-radius:50%;background:#8de0ad;
+      box-shadow:0 0 0 4px #8de0ad20}
+    .dot.running{background:var(--orange);box-shadow:0 0 0 4px #e7a44d24}
+    .dot.failed{background:#ff7166;box-shadow:0 0 0 4px #ff716624}
+    .clock{border-left:1px solid #ffffff20;padding-left:12px}
+    .clock strong{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+    .top-actions{display:flex;gap:8px;justify-content:flex-end}
+    button{border:0;border-radius:9px;padding:10px 13px;font-size:12px;font-weight:800;
+      cursor:pointer;white-space:nowrap}
+    button:disabled{opacity:.55;cursor:wait}
+    .primary{background:#78bd91;color:#10271d}
+    .secondary{background:#ffffff16;color:#f6f7ed;border:1px solid #ffffff24}
+    main{max-width:1600px;margin:0 auto;padding:24px 28px 20px}
+    .workspace{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;
+      align-items:start}
+    .work-column{display:grid;gap:16px;min-width:0}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+      box-shadow:0 5px 18px #253c2e08}
+    .editor,.inspector{padding:18px}
+    .section-head{display:flex;align-items:center;justify-content:space-between;
+      gap:12px;margin-bottom:12px}
+    h1,h2,h3,p{margin-top:0}
+    h1{font-size:15px;margin:0}
+    h2{font-size:14px;margin:0}
+    .eyebrow{color:var(--green);font-size:10px;font-weight:850;letter-spacing:.14em;
+      text-transform:uppercase}
+    .hint{color:var(--muted);font-size:11px}
+    textarea{display:block;width:100%;height:230px;resize:vertical;border:1px solid var(--line);
+      border-radius:9px;padding:14px;background:#fafbf8;color:#29332e;
       font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;outline:none}
     textarea:focus,input:focus,select:focus{border-color:#6fa889;box-shadow:0 0 0 3px #8de0ad2b}
-    .actions{display:flex;gap:10px;margin-top:14px}
-    button{border:0;border-radius:10px;padding:11px 16px;font-weight:750;cursor:pointer}
-    button:disabled{opacity:.5;cursor:wait}
-    .primary{background:var(--green);color:white;flex:1}
-    .secondary{background:#edf1e9;color:#34443a}
-    .download{display:inline-block;margin-top:8px;padding:8px 12px;border-radius:9px;
-      background:var(--mint);color:#23543d;text-decoration:none;font-size:12px;font-weight:800}
-    .side{padding:20px}
-    .side h2{margin-bottom:16px}
-    label{display:block;color:#59655d;font-size:12px;font-weight:700;margin:14px 0 6px}
-    input,select{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px;
-      background:#fffefa;color:var(--ink);font:inherit;outline:none}
-    .checks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
-    .checks label{margin:0;background:#f4f5ef;border-radius:9px;padding:10px;
-      display:flex;align-items:center;gap:8px}
-    .checks input{width:auto;margin:0;accent-color:var(--green)}
-    .status{margin-top:20px;padding:16px;border:1px solid var(--line);
-      border-radius:14px;background:#fbfaf6;min-height:110px}
-    .status-head{display:flex;justify-content:space-between;align-items:center;
-      font-size:13px;font-weight:750}
-    .status p{color:var(--muted);font-size:12px;margin:8px 0}
-    pre{white-space:pre-wrap;word-break:break-word;max-height:210px;overflow:auto;
-      color:#506056;font:11px/1.55 ui-monospace,monospace}
-    .plan{margin-top:20px;padding:20px}
-    .plan-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
-    .scene{border:1px solid var(--line);border-radius:12px;padding:13px;background:#fcfbf7}
-    .scene strong{font-size:12px;color:var(--green)}
-    .scene p{font-size:13px;color:#5c665f;margin:8px 0 0}
-    footer{max-width:1180px;margin:30px auto 50px;padding:0 24px;color:var(--muted);
-      font-size:12px;display:flex;justify-content:space-between}
-    a{color:var(--green)}
-    @media(max-width:800px){main{margin-top:24px}.layout{grid-template-columns:1fr}
-      .hero{align-items:start;flex-direction:column}.badge{white-space:normal}}
+    .editor-meta{display:flex;justify-content:space-between;gap:10px;margin-top:8px;
+      color:var(--muted);font-size:11px}
+    .storyboard{padding:18px;min-height:170px}
+    .scene-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+    .scene{min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px;
+      background:#fbfcf9}
+    .scene-title{display:flex;justify-content:space-between;gap:8px;color:var(--green);
+      font-size:11px;font-weight:850}
+    .scene-title span:first-child{overflow:hidden;text-overflow:ellipsis}
+    .scene-copy{margin:8px 0;color:#505d54;font-size:12px;line-height:1.55}
+    .scene-stats{display:grid;grid-template-columns:1fr 1fr;gap:7px;border-top:1px solid var(--line);
+      padding-top:8px}
+    .scene-stats div{min-width:0}
+    .scene-stats small{display:block;color:var(--muted);font-size:9px;font-weight:800;
+      letter-spacing:.06em;text-transform:uppercase}
+    .scene-stats strong{display:block;overflow:hidden;text-overflow:ellipsis;
+      font-size:10px;font-weight:750}
+    .mismatch{grid-column:1/-1;color:#8a5a18;font-size:10px}
+    .empty-plan{padding:25px;border:1px dashed #cbd6cc;border-radius:10px;text-align:center;
+      color:var(--muted);font-size:12px}
+    .inspector{position:sticky;top:94px;max-height:calc(100vh - 112px);overflow:auto}
+    .inspector-title{padding-bottom:12px;border-bottom:1px solid var(--line)}
+    .group{padding:13px 0;border-bottom:1px solid #edf0ec}
+    .group:last-child{border-bottom:0}
+    .group-title{margin:0 0 5px;color:var(--green);font-size:10px;font-weight:850;
+      letter-spacing:.12em;text-transform:uppercase}
+    label{display:block;color:#59655d;font-size:11px;font-weight:750;margin:11px 0 5px}
+    input[type=text],input[type=password],select{width:100%;border:1px solid var(--line);
+      border-radius:8px;padding:9px;background:#fff;color:var(--ink);font-size:12px;outline:none}
+    input[type=range]{width:100%;accent-color:var(--green)}
+    .range-row{display:flex;justify-content:space-between;align-items:center;color:var(--muted);
+      font-size:10px}
+    .check-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+    .check-grid label{display:flex;align-items:center;gap:7px;margin:0;padding:8px;
+      border-radius:7px;background:#f3f6f2;font-size:10px}
+    .check-grid input{margin:0;accent-color:var(--green)}
+    .note{margin:6px 0 0;color:var(--muted);font-size:10px}
+    .bottom-dock{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,.7fr);
+      gap:14px;margin-top:18px}
+    details{min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px}
+    summary{padding:12px 15px;cursor:pointer;font-size:12px;font-weight:850;
+      list-style:none;display:flex;justify-content:space-between;align-items:center}
+    summary::-webkit-details-marker{display:none}
+    summary:after{content:"+";font-size:17px;color:var(--green)}
+    details[open] summary:after{content:"−"}
+    .dock-content{padding:0 15px 14px}
+    .progress-track{height:6px;border-radius:9px;background:#e8eee8;overflow:hidden}
+    .progress-bar{height:100%;width:0;background:linear-gradient(90deg,#287458,#8bd19e);
+      transition:width .35s ease}
+    .status-detail{margin:8px 0;color:var(--muted);font-size:11px}
+    pre{white-space:pre-wrap;word-break:break-word;max-height:190px;overflow:auto;
+      margin:0;padding:10px;border-radius:8px;background:#17231e;color:#c9d9cf;
+      font:10px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+    .file-list{display:flex;flex-wrap:wrap;gap:7px}
+    .file-link{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;
+      border:1px solid var(--line);border-radius:8px;color:#245a41;background:#f7faf6;
+      text-decoration:none;font-size:11px;font-weight:750}
+    .file-link:hover{border-color:#7ba88c;background:#eef7ef}
+    .file-empty{color:var(--muted);font-size:11px}
+    footer{max-width:1600px;margin:0 auto;padding:5px 28px 22px;display:flex;
+      justify-content:space-between;color:var(--muted);font-size:10px}
+    footer a{color:var(--green)}
+    @media(max-width:1120px){
+      .topbar{grid-template-columns:160px minmax(110px,1fr) 160px 66px 66px auto;gap:12px;
+        padding-inline:18px}
+      .workspace{grid-template-columns:minmax(0,1fr) 290px}
+      main{padding-inline:18px}
+    }
+    @media(max-width:850px){
+      .topbar{position:static;grid-template-columns:1fr auto;gap:10px}
+      .project{grid-column:1;border:0;padding:0}
+      .runtime{grid-column:2;grid-row:1}
+      .clock{border:0;padding:0}
+      .elapsed-clock{grid-column:1;grid-row:3}
+      .eta-clock{grid-column:2;grid-row:3}
+      .top-actions{grid-column:1/-1;justify-content:stretch}
+      .top-actions button{flex:1}
+      .workspace{grid-template-columns:1fr}
+      .inspector{position:static;max-height:none}
+      .bottom-dock{grid-template-columns:1fr}
+    }
+    @media(max-width:520px){
+      main{padding:14px 12px}
+      .topbar{padding:12px}
+      .project{display:none}
+      .runtime{grid-column:1/-1;grid-row:2}
+      .elapsed-clock{grid-column:1;grid-row:3}
+      .eta-clock{grid-column:2;grid-row:3}
+      .editor,.inspector,.storyboard{padding:13px}
+      textarea{height:210px}
+      footer{padding-inline:12px}
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand"><img src="/favicon.svg" alt=""><span>SceneWeaver</span></div>
-    <div class="local"><span class="dot"></span>Private · running on this computer</div>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/favicon.svg" alt="">
+      <div><strong>SceneWeaver</strong><small>Local production studio</small></div>
+    </div>
+    <div class="project">
+      <small>PROJECT</small>
+      <strong id="project-title">Untitled production</strong>
+    </div>
+    <div class="runtime">
+      <span class="dot" id="status-dot"></span>
+      <div><strong id="status">Ready</strong><small id="status-stage">Standby</small></div>
+    </div>
+    <div class="clock elapsed-clock"><small>ELAPSED</small><strong id="elapsed">00:00</strong></div>
+    <div class="clock eta-clock"><small>ETA</small><strong id="eta">--:--</strong></div>
+    <div class="top-actions">
+      <button class="secondary" id="preview">Preview storyboard</button>
+      <button class="primary" id="render">Start render</button>
+    </div>
   </header>
   <main>
-    <section class="hero">
-      <div><div class="eyebrow">Local video workshop</div>
-        <h1>Turn a script into a story.</h1>
-        <p>Shape the narration, preview your scenes, then build a shareable video.
-          Rendering stays local; stock searches contact the provider you select.</p></div>
-      <span class="badge">No account · No hosted rendering</span>
-    </section>
-    <div class="layout">
-      <section class="card editor-card">
-        <div class="card-title"><h2>Your manuscript</h2>
-          <span class="hint">Use TITLE and [SHOT: visual direction]</span></div>
-        <textarea id="script" spellcheck="false">TITLE: The Quiet Power of Small Habits
+    <div class="workspace">
+      <div class="work-column">
+        <section class="card editor">
+          <div class="section-head">
+            <div><div class="eyebrow">01 / Script</div><h1>Your manuscript</h1></div>
+            <span class="hint">Use TITLE and [SHOT: visual direction]</span>
+          </div>
+          <textarea id="script" spellcheck="false">TITLE: The Quiet Power of Small Habits
 
 [SHOT: a sunlit kitchen in the early morning]
 Most meaningful change begins quietly. One small choice, repeated often, can reshape an ordinary day.
 
 [SHOT: a path through a green park after rain]
 Give that small beginning time, and it can take you somewhere unexpected. [PAUSE] Start with one step.</textarea>
-        <div class="actions">
-          <button class="secondary" id="preview">Preview scenes</button>
-          <button class="primary" id="render">Build video</button>
+          <div class="editor-meta"><span>Separate visual beats with [SHOT: ...]</span>
+            <span id="script-stats">0 scenes · 0 words</span></div>
+        </section>
+        <section class="card storyboard">
+          <div class="section-head">
+            <div><div class="eyebrow">02 / Storyboard</div><h2>Scene cards</h2></div>
+            <span class="hint" id="plan-summary">Preview to check scene timing and visual fit</span>
+          </div>
+          <div class="scene-grid" id="scene-list">
+            <div class="empty-plan">Your storyboard and duration check will appear here.</div>
+          </div>
+        </section>
+      </div>
+      <aside class="card inspector">
+        <div class="section-head inspector-title">
+          <div><div class="eyebrow">03 / Inspector</div><h2>Production settings</h2></div>
         </div>
-      </section>
-      <aside class="card side">
-        <h2>Production settings</h2>
-        <label for="voice">Narrator voice or installed RVC model</label>
-        <select id="voice" autocomplete="off">
-          <option>af_heart</option><option>af_bella</option><option>af_nicole</option>
-          <option>af_sarah</option><option>am_adam</option><option>am_michael</option>
-          <option>am_fenrir</option><option>bf_emma</option><option>bm_george</option>
-        </select>
-        <label for="voiceover">Existing narration WAV (optional; e.g. Applio output)</label>
-        <input id="voiceover" type="text" placeholder="C:\Audio\converted-voice.wav">
-        <label for="pace">Speech pace <span id="pace-value">1.0×</span></label>
-        <input id="pace" type="range" min="0.75" max="1.25" value="1" step="0.05">
-        <label for="pitch">RVC pitch shift <span id="pitch-value">0 semitones</span></label>
-        <input id="pitch" type="range" min="-12" max="12" value="0" step="1">
-        <label for="provider">Stock footage</label>
-        <select id="provider"><option value="auto">Auto (Pixabay, then Pexels)</option>
-          <option value="pixabay">Pixabay</option><option value="pexels">Pexels</option>
-          <option value="none">Generated backgrounds only</option></select>
-        <label for="whisper">Subtitle model</label>
-        <select id="whisper"><option>tiny</option><option selected>base</option>
-          <option>small</option><option>medium</option><option>large-v3</option></select>
-        <label for="music">Background music file (optional)</label>
-        <input id="music" type="text" placeholder="C:\Music\ambient.mp3">
-        <label for="music-volume">Music level <span id="volume-value">0.12</span></label>
-        <input id="music-volume" type="range" min="0" max="0.5" value="0.12" step="0.01">
-        <label for="pixabay-key">Pixabay key (optional)</label>
-        <input id="pixabay-key" type="password" autocomplete="off" placeholder="Used for this render only">
-        <label for="pexels-key">Pexels key (optional)</label>
-        <input id="pexels-key" type="password" autocomplete="off" placeholder="Used for this render only">
-        <div class="checks">
-          <label><input id="vertical" type="checkbox"> Vertical 9:16</label>
-          <label><input id="captions" type="checkbox" checked> Subtitles</label>
-          <label><input id="burn" type="checkbox"> Burn into video</label>
-          <label><input id="cuda" type="checkbox"> Use CUDA</label>
+        <div class="group">
+          <p class="group-title">Voice & audio</p>
+          <label for="voice">Kokoro voice / installed RVC voice</label>
+          <select id="voice" autocomplete="off">
+            <option>af_heart</option><option>af_bella</option><option>af_nicole</option>
+            <option>af_sarah</option><option>am_adam</option><option>am_michael</option>
+            <option>am_fenrir</option><option>bf_emma</option><option>bm_george</option>
+          </select>
+          <label for="pace">Voice speed <span id="pace-value">1.00×</span></label>
+          <input id="pace" type="range" min="0.75" max="1.25" value="1" step="0.05">
+          <label for="voiceover">Existing narration WAV (optional)</label>
+          <input id="voiceover" type="text" placeholder="C:\Audio\narration.wav">
+          <label for="pitch">RVC pitch <span id="pitch-value">0 semitones</span></label>
+          <input id="pitch" type="range" min="-12" max="12" value="0" step="1">
+          <label for="music">Background music path (optional)</label>
+          <input id="music" type="text" placeholder="C:\Music\ambient.mp3">
+          <label for="music-volume">Music volume <span id="volume-value">0.12</span></label>
+          <input id="music-volume" type="range" min="0" max="0.5" value="0.12" step="0.01">
+        </div>
+        <div class="group">
+          <p class="group-title">Visual source</p>
+          <label for="visuals-dir">Local media folder (optional)</label>
+          <input id="visuals-dir" type="text" placeholder="C:\Media\My scenes">
+          <p class="note">Images and clips map to scenes in natural filename order; local files take priority.</p>
+          <label for="provider">Fallback footage source</label>
+          <select id="provider">
+            <option value="auto">Auto: Pixabay, Pexels, then generated</option>
+            <option value="pixabay">Pixabay, then generated</option>
+            <option value="pexels">Pexels, then generated</option>
+            <option value="none">Generated backgrounds only</option>
+          </select>
+          <label for="pixabay-key">Pixabay key (optional)</label>
+          <input id="pixabay-key" type="password" autocomplete="off" placeholder="Used for this render only">
+          <label for="pexels-key">Pexels key (optional)</label>
+          <input id="pexels-key" type="password" autocomplete="off" placeholder="Used for this render only">
+        </div>
+        <div class="group">
+          <p class="group-title">Captions & delivery</p>
+          <label for="whisper">Whisper subtitle model</label>
+          <select id="whisper"><option>tiny</option><option selected>base</option>
+            <option>small</option><option>medium</option><option>large-v3</option></select>
+          <div class="check-grid">
+            <label><input id="vertical" type="checkbox"> Vertical 9:16</label>
+            <label><input id="captions" type="checkbox" checked> Subtitles</label>
+            <label><input id="burn" type="checkbox"> Burn into video</label>
+            <label><input id="cuda" type="checkbox"> Use CUDA</label>
+          </div>
         </div>
       </aside>
     </div>
-    <section class="card plan" id="plan" hidden>
-      <div class="card-title"><h2>Scene plan</h2><span class="hint" id="plan-summary"></span></div>
-      <div class="plan-list" id="scene-list"></div>
-    </section>
-    <section class="status" aria-live="polite">
-      <div class="status-head"><span id="status">Ready when you are</span>
-        <span id="elapsed"></span></div>
-      <p id="status-detail">Preview first, or render your video with the selected settings.</p>
-      <a id="download" class="download" href="#" hidden>Download MP4</a>
-      <pre id="logs"></pre>
+    <section class="bottom-dock">
+      <details open>
+        <summary>Live progress & logs <span id="progress-label">Waiting for a render</span></summary>
+        <div class="dock-content">
+          <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
+          <p class="status-detail" id="status-detail">Preview your storyboard, then start a render.</p>
+          <pre id="logs" aria-live="polite"></pre>
+        </div>
+      </details>
+      <details open>
+        <summary>Finished files <span id="file-count">0 files</span></summary>
+        <div class="dock-content">
+          <div class="file-list" id="files"><span class="file-empty">Render a project to see downloads.</span></div>
+        </div>
+      </details>
     </section>
   </main>
   <footer><span>SceneWeaver Studio · local-first creative tools</span>
-    <a href="/docs/INSTALL.md" target="_blank">Installation guide</a></footer>
+    <a href="/docs/INSTALL.md" target="_blank" rel="noreferrer">Installation guide</a></footer>
 <script>
 const $=id=>document.getElementById(id);
-let activeJob=null;
+let activeJob=null,jobStartedAt=null,jobEndedAt=null,lastJob=null;
+const stageNames={voicing:"Voicing",converting:"Voice conversion",whisper:"Whisper transcription",
+  mixing:"Audio mix",footage:"Footage",assembly:"Timeline assembly",muxing:"Final mux"};
+
 $("pace").addEventListener("input",()=>{$("pace-value").textContent=Number($("pace").value).toFixed(2)+"×"});
 $("pitch").addEventListener("input",()=>{$("pitch-value").textContent=$("pitch").value+" semitones"});
 $("music-volume").addEventListener("input",()=>{$("volume-value").textContent=Number($("music-volume").value).toFixed(2)});
+$("burn").onchange=()=>{if($("burn").checked)$("captions").checked=true};
+$("captions").onchange=()=>{if(!$("captions").checked)$("burn").checked=false};
 function options(){return {script:$("script").value,voice:$("voice").value,
   pace:Number($("pace").value),provider:$("provider").value,music:$("music").value.trim(),
-  rvc_pitch:Number($("pitch").value),
-  voiceover:$("voiceover").value.trim(),
-  whisper_model:$("whisper").value,
+  visuals_dir:$("visuals-dir").value.trim(),rvc_pitch:Number($("pitch").value),
+  voiceover:$("voiceover").value.trim(),whisper_model:$("whisper").value,
   music_volume:Number($("music-volume").value),pixabay_key:$("pixabay-key").value,
-  pexels_key:$("pexels-key").value,
-  vertical:$("vertical").checked,captions:$("captions").checked,
-  burn:$("burn").checked,device:$("cuda").checked?"cuda":"auto"}}
-fetch("/api/config").then(response=>response.json()).then(config=>{
-  for(const name of config.rvc_models||[]){
-    const option=document.createElement("option");option.value="rvc:"+name;
-    option.textContent="RVC · "+name;$("voice").appendChild(option);
-  }
-}).catch(()=>{});
+  pexels_key:$("pexels-key").value,vertical:$("vertical").checked,
+  captions:$("captions").checked,burn:$("burn").checked,
+  device:$("cuda").checked?"cuda":"auto"}}
+function escapeHtml(text){return String(text).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
+function formatTime(seconds){
+  if(!Number.isFinite(seconds)||seconds<0)return "--:--";
+  const total=Math.ceil(seconds),s=total%60,m=Math.floor(total/60)%60,h=Math.floor(total/3600);
+  return h?`${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`:
+    `${String(Math.floor(total/60)).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+}
 async function post(path,data){
   const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify(data)});
@@ -180,43 +309,173 @@ async function post(path,data){
   if(!response.ok)throw Error(value.error||"Request failed");
   return value;
 }
-function showPlan(data){
-  $("plan").hidden=false;
-  $("plan-summary").textContent=`${data.beats.length} scenes · ${data.words} words · about ${data.minutes} min`;
-  $("scene-list").innerHTML=data.beats.map((beat,i)=>
-    `<article class="scene"><strong>${String(i+1).padStart(2,"0")} · ${escapeHtml(beat.direction)}</strong>
-     <p>${escapeHtml(beat.words)}</p></article>`).join("");
+function visualNote(beat){
+  const expected=Number(beat.estimated_duration)||0;
+  const source=Number(beat.visual_duration)||0;
+  if(!beat.local_visual)return "Provider or generated fallback";
+  if(beat.visual_fit==="held")return "Still image held for the scene";
+  if(beat.visual_fit==="looped")return `Will loop ${source.toFixed(1)}s → ${expected.toFixed(1)}s (+${(expected-source).toFixed(1)}s)`;
+  if(beat.visual_fit==="trimmed")return `Will trim ${source.toFixed(1)}s → ${expected.toFixed(1)}s (−${(source-expected).toFixed(1)}s)`;
+  if(beat.visual_fit==="matched")return "Clip duration matches estimate";
+  return "Clip will be fitted to narration";
 }
-function escapeHtml(text){return text.replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
+function showPlan(data){
+  $("project-title").textContent=data.title;
+  $("plan-summary").textContent=`${data.beats.length} scenes · ${data.words} words · about ${data.minutes} min`;
+  $("script-stats").textContent=`${data.beats.length} scenes · ${data.words} words`;
+  $("scene-list").innerHTML=data.beats.map((beat,i)=>
+    `<article class="scene" data-scene="${i}">
+      <div class="scene-title"><span>${String(i+1).padStart(2,"0")} · ${escapeHtml(beat.direction)}</span>
+        <span>${beat.word_count} words</span></div>
+      <p class="scene-copy">${escapeHtml(beat.words)}</p>
+      <div class="scene-stats">
+        <div><small>Estimated voice</small><strong>${Number(beat.estimated_duration).toFixed(1)}s</strong></div>
+        <div><small>Actual voice</small><strong class="actual-duration">Pending render</strong></div>
+        <div style="grid-column:1/-1"><small>Visual</small>
+          <strong class="visual-name">${escapeHtml(beat.local_visual||"Provider / generated fallback")}</strong></div>
+        <div class="mismatch">${escapeHtml(visualNote(beat))}</div>
+      </div></article>`).join("");
+}
+function updateSceneProgress(progress){
+  if(!progress)return;
+  const current=Number(progress.current);
+  if(!Number.isFinite(current)||current<1)return;
+  const card=document.querySelector(`.scene[data-scene="${Math.round(current)-1}"]`);
+  if(!card)return;
+  if(progress.stage==="voicing"&&Number.isFinite(Number(progress.audio_seconds))){
+    card.querySelector(".actual-duration").textContent=
+      `${Number(progress.audio_seconds).toFixed(2)}s voice`;
+  }
+  if(progress.stage==="footage"&&progress.duration_source==="estimated"&&
+     Number.isFinite(Number(progress.audio_seconds))){
+    card.querySelector(".actual-duration").textContent=
+      `${Number(progress.audio_seconds).toFixed(2)}s WAV estimate`;
+  }
+  if(progress.stage==="footage"&&progress.visual_fit){
+    const target=Number(progress.audio_seconds),source=Number(progress.visual_duration);
+    const fit=progress.visual_fit;
+    let text=fit==="looped"?"Local clip will loop to fit":
+      fit==="trimmed"?"Local clip will trim to fit":
+      fit==="held"?"Still image held for voice":"Local clip fit";
+    if(Number.isFinite(target)&&Number.isFinite(source)){
+      if(fit==="looped")text=`Actual fit: ${source.toFixed(1)}s → ${target.toFixed(1)}s (loop +${(target-source).toFixed(1)}s)`;
+      if(fit==="trimmed")text=`Actual fit: ${source.toFixed(1)}s → ${target.toFixed(1)}s (trim ${(source-target).toFixed(1)}s)`;
+    }
+    if(progress.duration_source==="estimated")text+=" · based on WAV estimate";
+    card.querySelector(".mismatch").textContent=text;
+  }
+}
+function renderFiles(files){
+  const target=$("files");
+  target.replaceChildren();
+  if(!files||!files.length){
+    target.innerHTML='<span class="file-empty">No output files are available yet.</span>';
+    $("file-count").textContent="0 files";
+    return;
+  }
+  for(const file of files){
+    const link=document.createElement("a");
+    link.className="file-link";link.href=file.url;link.download=file.name;
+    link.textContent=file.name;target.appendChild(link);
+  }
+  $("file-count").textContent=`${files.length} files`;
+}
+function paintJob(job){
+  lastJob=job;
+  if(job.started_at)jobStartedAt=job.started_at*1000;
+  const running=job.status==="running",failed=job.status==="failed";
+  $("status").textContent=job.status==="complete"?"Render complete":
+    failed?"Render failed":running?"Rendering":"Starting render";
+  $("status-stage").textContent=job.progress?
+    `${stageNames[job.progress.stage]||job.progress.stage}${job.progress.phase==="complete"?" complete":""}`:
+    "Preparing local assets";
+  $("status-dot").className=`dot${running?" running":failed?" failed":""}`;
+  if(job.progress){
+    const fraction=Number(job.progress.overall_fraction)||0;
+    $("progress-bar").style.width=`${Math.max(0,Math.min(100,fraction*100))}%`;
+    const current=job.progress.current,total=job.progress.total;
+    $("progress-label").textContent=total?`${stageNames[job.progress.stage]||job.progress.stage} · ${current}/${total}${job.progress.unit||""}`:
+      (stageNames[job.progress.stage]||job.progress.stage);
+    updateSceneProgress(job.progress);
+  }
+  $("status-detail").textContent=job.error||job.output||
+    (running?"Render is active. Stage estimates update as work completes.":"");
+  $("logs").textContent=(job.logs||[]).join("");
+  $("logs").scrollTop=$("logs").scrollHeight;
+  if(job.files)renderFiles(job.files);
+  if(job.status==="complete"||failed){
+    jobEndedAt=Date.now();
+    $("render").disabled=false;
+    if(job.status==="complete")$("progress-bar").style.width="100%";
+  }
+  updateClock();
+}
+function updateClock(){
+  if(!jobStartedAt)return;
+  const end=jobEndedAt||Date.now();
+  const elapsed=(end-jobStartedAt)/1000;
+  $("elapsed").textContent=formatTime(elapsed);
+  if(jobEndedAt){$("eta").textContent="Done";return}
+  const fraction=Number(lastJob&&lastJob.progress&&lastJob.progress.overall_fraction)||0;
+  $("eta").textContent=fraction>0.015&&fraction<0.995?
+    formatTime(elapsed*(1-fraction)/fraction):"--:--";
+}
+setInterval(updateClock,1000);
+function updateDraftStats(){
+  const script=$("script").value;
+  const withoutTitle=script.replace(/^\s*(?:#+\s*)?TITLE\s*:\s*.*$/gim,"");
+  const chunks=withoutTitle.split(/\[(?:SHOT|VISUAL)\s*:\s*.*?\]/gi)
+    .map(text=>text.replace(/\[PAUSE\]/gi," ").trim()).filter(Boolean);
+  const words=(withoutTitle.replace(/\[(?:SHOT|VISUAL)\s*:\s*.*?\]|\[PAUSE\]/gi," ")
+    .match(/\b[\w'-]+\b/g)||[]).length;
+  const title=script.match(/^\s*(?:#+\s*)?TITLE\s*:\s*(.+?)\s*$/im);
+  $("script-stats").textContent=`${chunks.length} scenes · ${words} words`;
+  if(title)$("project-title").textContent=title[1].trim();
+  else $("project-title").textContent="Untitled production";
+}
+$("script").addEventListener("input",updateDraftStats);
+updateDraftStats();
+fetch("/api/config").then(response=>response.json()).then(config=>{
+  for(const name of config.rvc_models||[]){
+    const option=document.createElement("option");option.value="rvc:"+name;
+    option.textContent="RVC · "+name;$("voice").appendChild(option);
+  }
+}).catch(()=>{});
 $("preview").onclick=async()=>{
-  $("status").textContent="Preparing your scene plan…";
-  $("logs").textContent="";
-  try{showPlan(await post("/api/preview",options()));$("status").textContent="Preview ready";
-    $("status-detail").textContent="Check the scene directions, then adjust your manuscript if needed."}
+  $("status").textContent="Checking storyboard…";$("status-stage").textContent="Pre-render check";
+  try{const data=await post("/api/preview",options());showPlan(data);
+    $("status").textContent="Storyboard ready";
+    $("status-detail").textContent="Scene timing is estimated from word count; local clip mismatches are shown on each card."}
   catch(error){$("status").textContent="Preview failed";$("status-detail").textContent=error.message}
 };
-$("burn").onchange=()=>{if($("burn").checked)$("captions").checked=true};
-$("captions").onchange=()=>{if(!$("captions").checked)$("burn").checked=false};
 $("render").onclick=async()=>{
-  $("render").disabled=true;$("download").hidden=true;$("status").textContent="Starting render…";$("logs").textContent="";
-  try{const settings=options();const job=await post("/api/render",settings);
+  $("render").disabled=true;$("logs").textContent="";renderFiles([]);
+  $("status").textContent="Checking render setup…";$("status-stage").textContent="Pre-render check";
+  $("progress-bar").style.width="0%";$("progress-label").textContent="Pre-render check";
+  try{
+    const settings=options();
+    showPlan(await post("/api/preview",settings));
+    const job=await post("/api/render",settings);
     $("pixabay-key").value="";$("pexels-key").value="";
-    activeJob=job.id;pollJob()}
-  catch(error){$("status").textContent="Could not start";$("status-detail").textContent=error.message;
-    $("render").disabled=false}
+    activeJob=job.id;jobStartedAt=Date.now();jobEndedAt=null;lastJob=null;
+    pollJob();
+  }catch(error){
+    $("status").textContent="Could not start";$("status-stage").textContent="Check settings";
+    $("status-dot").className="dot failed";$("status-detail").textContent=error.message;
+    $("render").disabled=false;
+  }
 };
 async function pollJob(){
   if(!activeJob)return;
-  try{const response=await fetch("/api/jobs/"+activeJob);const job=await response.json();
-    $("status").textContent=job.status==="complete"?"Video ready":job.status==="failed"?"Render failed":"Rendering…";
-    $("status-detail").textContent=job.output||"The first run may download speech models.";
-    if(job.status==="complete"&&job.output){
-      $("download").href="/api/jobs/"+activeJob+"/download";
-      $("download").hidden=false;
-    }
-    $("logs").textContent=job.logs.join("");$("logs").scrollTop=$("logs").scrollHeight;
-    if(job.status==="running")setTimeout(pollJob,1200);else $("render").disabled=false;
-  }catch(error){$("status").textContent=error.message;$("render").disabled=false}
+  try{
+    const response=await fetch("/api/jobs/"+activeJob);
+    const job=await response.json();
+    paintJob(job);
+    if(job.status==="running")setTimeout(pollJob,1000);
+  }catch(error){
+    $("status").textContent="Progress unavailable";$("status-detail").textContent=error.message;
+    $("render").disabled=false;
+  }
 }
 </script>
 </body>

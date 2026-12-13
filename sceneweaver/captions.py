@@ -5,7 +5,11 @@ from __future__ import annotations
 import os
 import re
 import math
+import time
+import wave
 from pathlib import Path
+
+from .progress import report_progress
 
 
 class SubtitleWriter:
@@ -17,6 +21,16 @@ class SubtitleWriter:
 
     def create(self, voice_track: Path, destination: Path,
                device: str = "auto") -> Path:
+        stage_started = time.monotonic()
+        try:
+            with wave.open(str(voice_track), "rb") as audio:
+                audio_duration = audio.getnframes() / audio.getframerate()
+        except (OSError, wave.Error):
+            audio_duration = None
+        report_progress(
+            "whisper", 0, audio_duration or None, phase="started",
+            started_at=stage_started,
+        )
         from faster_whisper import WhisperModel
         use_cuda = device == "cuda"
         if device == "auto":
@@ -33,13 +47,29 @@ class SubtitleWriter:
         segments, _ = model.transcribe(str(voice_track), word_timestamps=True)
         lines = []
         timed_words = []
+        segment_count = 0
+        last_progress_at = stage_started
         for segment in segments:
+            segment_count += 1
             for word in getattr(segment, "words", None) or []:
                 text = re.sub(r"\s+", " ", word.word).strip()
                 if text and word.start is not None and word.end is not None:
                     start, end = float(word.start), float(word.end)
                     if math.isfinite(start) and math.isfinite(end) and end >= start:
                         timed_words.append((start, end, text))
+            segment_end = getattr(segment, "end", None)
+            if segment_end is not None and audio_duration:
+                current = min(audio_duration, max(0.0, float(segment_end)))
+                total = audio_duration
+            else:
+                current = segment_count
+                total = None
+            report_progress(
+                "whisper", current, total, phase="segment",
+                started_at=stage_started, segments=segment_count, unit="s",
+                segment_seconds=round(time.monotonic() - last_progress_at, 2),
+            )
+            last_progress_at = time.monotonic()
         if not timed_words:
             raise RuntimeError("Whisper did not return any timed words for this audio.")
         for number, (start, end, text) in enumerate(timed_words, 1):
@@ -50,6 +80,10 @@ class SubtitleWriter:
         target = destination / f"{voice_track.stem}.srt"
         target.write_text("\n".join(lines), encoding="utf-8")
         write_karaoke_ass(timed_words, target.with_suffix(".ass"))
+        report_progress(
+            "whisper", 1, 1, phase="complete", started_at=stage_started,
+            words=len(timed_words), audio_seconds=audio_duration,
+        )
         return target
 
 
