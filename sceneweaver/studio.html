@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14231f">
+  <title>SceneWeaver Studio</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <style>
+    :root{color-scheme:light;--ink:#17231e;--muted:#75817a;--paper:#f5f4ed;
+      --panel:#fffefa;--line:#e4e6dc;--green:#287458;--mint:#dcefe4;--orange:#e7a44d}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);
+      font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    header{background:#14231f;color:#f6f7ed;padding:18px max(24px,calc((100vw - 1180px)/2));
+      display:flex;align-items:center;justify-content:space-between}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:-.03em}
+    .brand img{width:36px;height:36px}
+    .local{color:#c3d6c9;font-size:12px;display:flex;align-items:center;gap:8px}
+    .dot{width:8px;height:8px;background:#8de0ad;border-radius:99px}
+    main{max-width:1180px;margin:36px auto;padding:0 24px}
+    .hero{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:24px}
+    .eyebrow{text-transform:uppercase;letter-spacing:.13em;color:var(--green);
+      font-size:11px;font-weight:800}
+    h1{font-size:clamp(29px,4vw,43px);line-height:1.05;letter-spacing:-.055em;margin:8px 0}
+    .hero p{color:var(--muted);max-width:620px;margin:0}
+    .badge{background:var(--mint);color:#23543d;border-radius:999px;padding:8px 13px;
+      font-size:12px;font-weight:700;white-space:nowrap}
+    .layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,.8fr);gap:20px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;
+      box-shadow:0 10px 28px #2336220a}
+    .editor-card{padding:20px}
+    .card-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    h2{font-size:15px;margin:0;letter-spacing:-.02em}
+    .hint{font-size:12px;color:var(--muted)}
+    textarea{width:100%;height:390px;resize:vertical;border:1px solid var(--line);
+      border-radius:12px;padding:16px;background:#fbfaf6;color:#29332e;
+      font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;outline:none}
+    textarea:focus,input:focus,select:focus{border-color:#6fa889;box-shadow:0 0 0 3px #8de0ad2b}
+    .actions{display:flex;gap:10px;margin-top:14px}
+    button{border:0;border-radius:10px;padding:11px 16px;font-weight:750;cursor:pointer}
+    button:disabled{opacity:.5;cursor:wait}
+    .primary{background:var(--green);color:white;flex:1}
+    .secondary{background:#edf1e9;color:#34443a}
+    .download{display:inline-block;margin-top:8px;padding:8px 12px;border-radius:9px;
+      background:var(--mint);color:#23543d;text-decoration:none;font-size:12px;font-weight:800}
+    .side{padding:20px}
+    .side h2{margin-bottom:16px}
+    label{display:block;color:#59655d;font-size:12px;font-weight:700;margin:14px 0 6px}
+    input,select{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px;
+      background:#fffefa;color:var(--ink);font:inherit;outline:none}
+    .checks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+    .checks label{margin:0;background:#f4f5ef;border-radius:9px;padding:10px;
+      display:flex;align-items:center;gap:8px}
+    .checks input{width:auto;margin:0;accent-color:var(--green)}
+    .status{margin-top:20px;padding:16px;border:1px solid var(--line);
+      border-radius:14px;background:#fbfaf6;min-height:110px}
+    .status-head{display:flex;justify-content:space-between;align-items:center;
+      font-size:13px;font-weight:750}
+    .status p{color:var(--muted);font-size:12px;margin:8px 0}
+    pre{white-space:pre-wrap;word-break:break-word;max-height:210px;overflow:auto;
+      color:#506056;font:11px/1.55 ui-monospace,monospace}
+    .plan{margin-top:20px;padding:20px}
+    .plan-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+    .scene{border:1px solid var(--line);border-radius:12px;padding:13px;background:#fcfbf7}
+    .scene strong{font-size:12px;color:var(--green)}
+    .scene p{font-size:13px;color:#5c665f;margin:8px 0 0}
+    footer{max-width:1180px;margin:30px auto 50px;padding:0 24px;color:var(--muted);
+      font-size:12px;display:flex;justify-content:space-between}
+    a{color:var(--green)}
+    @media(max-width:800px){main{margin-top:24px}.layout{grid-template-columns:1fr}
+      .hero{align-items:start;flex-direction:column}.badge{white-space:normal}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/favicon.svg" alt=""><span>SceneWeaver</span></div>
+    <div class="local"><span class="dot"></span>Private · running on this computer</div>
+  </header>
+  <main>
+    <section class="hero">
+      <div><div class="eyebrow">Local video workshop</div>
+        <h1>Turn a script into a story.</h1>
+        <p>Shape the narration, preview your scenes, then build a shareable video.
+          Rendering stays local; stock searches contact the provider you select.</p></div>
+      <span class="badge">No account · No hosted rendering</span>
+    </section>
+    <div class="layout">
+      <section class="card editor-card">
+        <div class="card-title"><h2>Your manuscript</h2>
+          <span class="hint">Use TITLE and [SHOT: visual direction]</span></div>
+        <textarea id="script" spellcheck="false">TITLE: The Quiet Power of Small Habits
+
+[SHOT: a sunlit kitchen in the early morning]
+Most meaningful change begins quietly. One small choice, repeated often, can reshape an ordinary day.
+
+[SHOT: a path through a green park after rain]
+Give that small beginning time, and it can take you somewhere unexpected. [PAUSE] Start with one step.</textarea>
+        <div class="actions">
+          <button class="secondary" id="preview">Preview scenes</button>
+          <button class="primary" id="render">Build video</button>
+        </div>
+      </section>
+      <aside class="card side">
+        <h2>Production settings</h2>
+        <label for="voice">Narrator voice or installed RVC model</label>
+        <select id="voice" autocomplete="off">
+          <option>af_heart</option><option>af_bella</option><option>af_nicole</option>
+          <option>af_sarah</option><option>am_adam</option><option>am_michael</option>
+          <option>am_fenrir</option><option>bf_emma</option><option>bm_george</option>
+        </select>
+        <label for="voiceover">Existing narration WAV (optional; e.g. Applio output)</label>
+        <input id="voiceover" type="text" placeholder="C:\Audio\converted-voice.wav">
+        <label for="pace">Speech pace <span id="pace-value">1.0×</span></label>
+        <input id="pace" type="range" min="0.75" max="1.25" value="1" step="0.05">
+        <label for="pitch">RVC pitch shift <span id="pitch-value">0 semitones</span></label>
+        <input id="pitch" type="range" min="-12" max="12" value="0" step="1">
+        <label for="provider">Stock footage</label>
+        <select id="provider"><option value="auto">Auto (Pixabay, then Pexels)</option>
+          <option value="pixabay">Pixabay</option><option value="pexels">Pexels</option>
+          <option value="none">Generated backgrounds only</option></select>
+        <label for="whisper">Subtitle model</label>
+        <select id="whisper"><option>tiny</option><option selected>base</option>
+          <option>small</option><option>medium</option><option>large-v3</option></select>
+        <label for="music">Background music file (optional)</label>
+        <input id="music" type="text" placeholder="C:\Music\ambient.mp3">
+        <label for="music-volume">Music level <span id="volume-value">0.12</span></label>
+        <input id="music-volume" type="range" min="0" max="0.5" value="0.12" step="0.01">
+        <label for="pixabay-key">Pixabay key (optional)</label>
+        <input id="pixabay-key" type="password" autocomplete="off" placeholder="Used for this render only">
+        <label for="pexels-key">Pexels key (optional)</label>
+        <input id="pexels-key" type="password" autocomplete="off" placeholder="Used for this render only">
+        <div class="checks">
+          <label><input id="vertical" type="checkbox"> Vertical 9:16</label>
+          <label><input id="captions" type="checkbox" checked> Subtitles</label>
+          <label><input id="burn" type="checkbox"> Burn into video</label>
+          <label><input id="cuda" type="checkbox"> Use CUDA</label>
+        </div>
+      </aside>
+    </div>
+    <section class="card plan" id="plan" hidden>
+      <div class="card-title"><h2>Scene plan</h2><span class="hint" id="plan-summary"></span></div>
+      <div class="plan-list" id="scene-list"></div>
+    </section>
+    <section class="status" aria-live="polite">
+      <div class="status-head"><span id="status">Ready when you are</span>
+        <span id="elapsed"></span></div>
+      <p id="status-detail">Preview first, or render your video with the selected settings.</p>
+      <a id="download" class="download" href="#" hidden>Download MP4</a>
+      <pre id="logs"></pre>
+    </section>
+  </main>
+  <footer><span>SceneWeaver Studio · local-first creative tools</span>
+    <a href="/docs/INSTALL.md" target="_blank">Installation guide</a></footer>
+<script>
+const $=id=>document.getElementById(id);
+let activeJob=null;
+$("pace").addEventListener("input",()=>{$("pace-value").textContent=Number($("pace").value).toFixed(2)+"×"});
+$("pitch").addEventListener("input",()=>{$("pitch-value").textContent=$("pitch").value+" semitones"});
+$("music-volume").addEventListener("input",()=>{$("volume-value").textContent=Number($("music-volume").value).toFixed(2)});
+function options(){return {script:$("script").value,voice:$("voice").value,
+  pace:Number($("pace").value),provider:$("provider").value,music:$("music").value.trim(),
+  rvc_pitch:Number($("pitch").value),
+  voiceover:$("voiceover").value.trim(),
+  whisper_model:$("whisper").value,
+  music_volume:Number($("music-volume").value),pixabay_key:$("pixabay-key").value,
+  pexels_key:$("pexels-key").value,
+  vertical:$("vertical").checked,captions:$("captions").checked,
+  burn:$("burn").checked,device:$("cuda").checked?"cuda":"auto"}}
+fetch("/api/config").then(response=>response.json()).then(config=>{
+  for(const name of config.rvc_models||[]){
+    const option=document.createElement("option");option.value="rvc:"+name;
+    option.textContent="RVC · "+name;$("voice").appendChild(option);
+  }
+}).catch(()=>{});
+async function post(path,data){
+  const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(data)});
+  const value=await response.json();
+  if(!response.ok)throw Error(value.error||"Request failed");
+  return value;
+}
+function showPlan(data){
+  $("plan").hidden=false;
+  $("plan-summary").textContent=`${data.beats.length} scenes · ${data.words} words · about ${data.minutes} min`;
+  $("scene-list").innerHTML=data.beats.map((beat,i)=>
+    `<article class="scene"><strong>${String(i+1).padStart(2,"0")} · ${escapeHtml(beat.direction)}</strong>
+     <p>${escapeHtml(beat.words)}</p></article>`).join("");
+}
+function escapeHtml(text){return text.replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
+$("preview").onclick=async()=>{
+  $("status").textContent="Preparing your scene plan…";
+  $("logs").textContent="";
+  try{showPlan(await post("/api/preview",options()));$("status").textContent="Preview ready";
+    $("status-detail").textContent="Check the scene directions, then adjust your manuscript if needed."}
+  catch(error){$("status").textContent="Preview failed";$("status-detail").textContent=error.message}
+};
+$("burn").onchange=()=>{if($("burn").checked)$("captions").checked=true};
+$("captions").onchange=()=>{if(!$("captions").checked)$("burn").checked=false};
+$("render").onclick=async()=>{
+  $("render").disabled=true;$("download").hidden=true;$("status").textContent="Starting render…";$("logs").textContent="";
+  try{const settings=options();const job=await post("/api/render",settings);
+    $("pixabay-key").value="";$("pexels-key").value="";
+    activeJob=job.id;pollJob()}
+  catch(error){$("status").textContent="Could not start";$("status-detail").textContent=error.message;
+    $("render").disabled=false}
+};
+async function pollJob(){
+  if(!activeJob)return;
+  try{const response=await fetch("/api/jobs/"+activeJob);const job=await response.json();
+    $("status").textContent=job.status==="complete"?"Video ready":job.status==="failed"?"Render failed":"Rendering…";
+    $("status-detail").textContent=job.output||"The first run may download speech models.";
+    if(job.status==="complete"&&job.output){
+      $("download").href="/api/jobs/"+activeJob+"/download";
+      $("download").hidden=false;
+    }
+    $("logs").textContent=job.logs.join("");$("logs").scrollTop=$("logs").scrollHeight;
+    if(job.status==="running")setTimeout(pollJob,1200);else $("render").disabled=false;
+  }catch(error){$("status").textContent=error.message;$("render").disabled=false}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+[project]
+name = "sceneweaver-studio"
+version = "1.0.0"
+description = "A local manuscript-to-video production studio"
+requires-python = ">=3.10"
+dependencies = [
+  "kokoro-onnx==0.6.1",
+  "faster-whisper==1.2.1",
+  "av<19",
+  "numpy==2.2.6",
+  "imageio-ffmpeg==0.8.2",
+]
+
+[project.scripts]
+sceneweaver = "sceneweaver.cli:main"
+sceneweaver-studio = "sceneweaver.studio_server:main"
+
+[project.optional-dependencies]
+rvc = ["rvc-python"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+sceneweaver = ["studio.html", "static/*.svg"]
+
+[tool.setuptools.packages.find]
+include = ["sceneweaver*"]

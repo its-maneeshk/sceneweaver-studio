@@ -1,0 +1,306 @@
+import tempfile
+import unittest
+import json
+import threading
+import wave
+from pathlib import Path
+from http.client import HTTPConnection
+from unittest.mock import patch
+
+from sceneweaver.core import (
+    Beat,
+    ProductionPlan,
+    interpret_manuscript,
+    project_name,
+    write_overview,
+)
+from sceneweaver.captions import stamp, write_karaoke_ass
+from sceneweaver.film import FilmBuilder
+from sceneweaver import media
+from sceneweaver import studio_server
+from sceneweaver.studio_server import StudioHandler, StudioServer
+from sceneweaver.cli import main as cli_main
+
+
+class SceneWeaverCoreTests(unittest.TestCase):
+    def test_manuscript_has_distinct_shot_beats(self):
+        plan = interpret_manuscript(
+            "TITLE: A Bright Idea\n"
+            "[SHOT: northern lights over snow]\n"
+            "A small idea can grow. [PAUSE] Watch it change."
+        )
+        self.assertEqual(plan.title, "A Bright Idea")
+        self.assertEqual(len(plan.beats), 1)
+        self.assertEqual(plan.beats[0].direction, "northern lights over snow")
+        self.assertIn("[PAUSE]", plan.beats[0].words)
+
+    def test_existing_visual_marker_remains_compatible(self):
+        plan = interpret_manuscript(
+            "TITLE: Legacy Script\n[VISUAL: old visual cue]\nNarration."
+        )
+        self.assertEqual(plan.beats[0].direction, "old visual cue")
+
+    def test_project_name_is_safe(self):
+        self.assertEqual(project_name("  Why: The / Ocean? "), "Why-The-Ocean")
+        self.assertEqual(project_name(""), "sceneweaver-production")
+
+    def test_overview_escapes_content(self):
+        plan = interpret_manuscript(
+            "TITLE: <Unsafe>\n[SHOT: <b>red</b>]\nPlain text."
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            target = write_overview(plan, Path(directory) / "overview.html")
+            content = target.read_text(encoding="utf-8")
+            self.assertIn("&lt;Unsafe&gt;", content)
+            self.assertIn("&lt;b&gt;red&lt;/b&gt;", content)
+            self.assertNotIn("<b>red</b>", content)
+
+    def test_subtitle_timestamp(self):
+        self.assertEqual(stamp(3661.234), "01:01:01,234")
+
+    def test_karaoke_ass_groups_timed_words(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = write_karaoke_ass(
+                [(0.0, 0.25, "Hello"), (0.25, 0.5, "world.")],
+                Path(directory) / "words.ass",
+            )
+            content = target.read_text(encoding="utf-8")
+            self.assertIn(r"{\k25}Hello", content)
+            self.assertIn(r"{\k25}world.", content)
+
+
+class MediaProviderTests(unittest.TestCase):
+    @patch.dict("os.environ", {"PIXABAY_API_KEY": "", "PEXELS_API_KEY": ""})
+    def test_auto_provider_uses_generated_fallback_without_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertIsNone(media.search_stock_cue(
+                "quiet ocean", Path(directory), provider="auto"))
+
+    def test_search_response_is_cached_for_a_day(self):
+        payload = {"hits": []}
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(media, "_request_json", return_value=payload) as fetch:
+                first = media._search_cache(
+                    Path(directory), "pixabay", "ocean", lambda: fetch("url"))
+                second = media._search_cache(
+                    Path(directory), "pixabay", "ocean", lambda: fetch("url"))
+            self.assertEqual(first, second)
+            fetch.assert_called_once_with("url")
+
+    def test_provider_argument_is_validated(self):
+        with self.assertRaises(ValueError):
+            media.search_stock_cue("tree", Path("."), provider="unknown")
+
+    @patch.dict("os.environ", {"PEXELS_API_KEY": "test-key"})
+    def test_pexels_uses_portrait_search_and_writes_attribution(self):
+        payload = {
+            "videos": [{
+                "video_files": [{"width": 720, "height": 1280, "link": "https://cdn.invalid/v.mp4"}],
+                "url": "https://pexels.com/video/1",
+                "user": {"name": "Creator", "url": "https://pexels.com/@creator"},
+            }]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            asset = root / "cached.mp4"
+            asset.touch()
+            with patch.object(media, "_request_json", return_value=payload) as fetch, \
+                    patch.object(media, "_download", return_value=asset):
+                result = media._pexels("forest", root, vertical=True)
+            self.assertEqual(result, asset)
+            request = fetch.call_args.args[0]
+            self.assertIn("orientation=portrait", request)
+            self.assertEqual(fetch.call_args.args[1]["Authorization"], "test-key")
+            attribution = json.loads(asset.with_suffix(".json").read_text())
+            self.assertEqual(attribution["creator"], "Creator")
+
+
+class FilmRenderSmokeTests(unittest.TestCase):
+    def test_creates_a_real_mp4_from_generated_scenery(self):
+        try:
+            import imageio_ffmpeg
+        except ImportError:
+            self.skipTest("imageio-ffmpeg is not installed")
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            audio = root / "narration.wav"
+            with wave.open(str(audio), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 24000)
+            plan = ProductionPlan("Render Smoke", [Beat("calm landscape", "Hello.")])
+            output = FilmBuilder(root, ffmpeg=ffmpeg).build(
+                plan,
+                root / "render",
+                root / "cache",
+                provider="none",
+                voice_track=audio,
+            )
+            self.assertTrue(output.is_file())
+            self.assertGreater(output.stat().st_size, 1000)
+
+    def test_music_mix_and_burned_subtitle_render(self):
+        try:
+            import imageio_ffmpeg
+        except ImportError:
+            self.skipTest("imageio-ffmpeg is not installed")
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            voice = root / "narration.wav"
+            music = root / "music.wav"
+            for path, frequency in ((voice, 440), (music, 180)):
+                import math
+                with wave.open(str(path), "wb") as stream:
+                    stream.setnchannels(1)
+                    stream.setsampwidth(2)
+                    stream.setframerate(24000)
+                    samples = bytearray()
+                    for frame in range(24000):
+                        value = int(3000 * math.sin(
+                            2 * math.pi * frequency * frame / 24000))
+                        samples.extend(value.to_bytes(2, "little", signed=True))
+                    stream.writeframes(samples)
+            srt = root / "captions.srt"
+            srt.write_text(
+                "1\n00:00:00,000 --> 00:00:00,800\nHello.\n",
+                encoding="utf-8",
+            )
+            write_karaoke_ass([(0.0, 0.8, "Hello.")], srt.with_suffix(".ass"))
+            plan = ProductionPlan("Caption Smoke", [Beat("calm landscape", "Hello.")])
+            output = FilmBuilder(root, ffmpeg=ffmpeg).build(
+                plan,
+                root / "render",
+                root / "cache",
+                provider="none",
+                voice_track=voice,
+                music=music,
+                subtitles=srt,
+                burn_subtitles=True,
+            )
+            self.assertTrue(output.is_file())
+            self.assertTrue((output.parent / "mixed-audio.wav").is_file())
+            self.assertTrue((output.parent / "Caption Smoke.srt").is_file())
+
+    def test_cli_renders_using_external_voiceover_without_model_download(self):
+        try:
+            import imageio_ffmpeg
+        except ImportError:
+            self.skipTest("imageio-ffmpeg is not installed")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "story.txt"
+            script.write_text(
+                "TITLE: CLI Smoke\n[SHOT: quiet shoreline]\nA short test.",
+                encoding="utf-8",
+            )
+            audio = root / "external.wav"
+            with wave.open(str(audio), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 12000)
+            result = cli_main([
+                str(script),
+                "--output", str(root / "output"),
+                "--cache", str(root / "cache"),
+                "--voiceover", str(audio),
+                "--no-captions",
+                "--provider", "none",
+            ])
+            self.assertEqual(result, 0)
+            self.assertTrue((root / "output" / "CLI-Smoke" / "CLI Smoke.mp4").is_file())
+
+
+class LocalStudioRoutesTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = StudioServer(("127.0.0.1", 0), StudioHandler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.port = cls.server.server_port
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=2)
+
+    def request(self, method, path, body=None, headers=None):
+        connection = HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request(method, path, body=body, headers=headers or {})
+        response = connection.getresponse()
+        content = response.read()
+        content_type = response.getheader("Content-Type")
+        status = response.status
+        connection.close()
+        return status, content_type, content
+
+    def test_home_and_custom_favicon_are_served(self):
+        status, _, content = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"SceneWeaver", content)
+        status, content_type, content = self.request("GET", "/favicon.svg")
+        self.assertEqual(status, 200)
+        self.assertEqual(content_type, "image/svg+xml")
+        self.assertIn(b"<svg", content)
+
+    def test_preview_api_returns_parsed_beats(self):
+        body = json.dumps({
+            "script": "TITLE: Local Preview\n[SHOT: blue lake]\nA quiet scene."
+        })
+        status, _, content = self.request(
+            "POST", "/api/preview", body,
+            {"Content-Type": "application/json",
+             "Host": f"127.0.0.1:{self.port}"})
+        result = json.loads(content)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["title"], "Local Preview")
+        self.assertEqual(result["beats"][0]["direction"], "blue lake")
+
+    def test_api_config_lists_installed_local_voice_models(self):
+        status, _, content = self.request("GET", "/api/config")
+        self.assertEqual(status, 200)
+        self.assertIn(b'"rvc_models"', content)
+
+    def test_download_is_scoped_to_generated_output(self):
+        job_id = "b" * 32
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output_dir = root / "productions" / "sample"
+            output_dir.mkdir(parents=True)
+            video = output_dir / "sample.mp4"
+            video.write_bytes(b"mp4-data")
+            with patch.object(studio_server, "ROOT", root):
+                with studio_server.JOBS_LOCK:
+                    studio_server.JOBS[job_id] = {
+                        "id": job_id,
+                        "status": "complete",
+                        "logs": [],
+                        "output": str(video),
+                    }
+                try:
+                    status, content_type, content = self.request(
+                        "GET", f"/api/jobs/{job_id}/download")
+                    self.assertEqual(status, 200)
+                    self.assertEqual(content_type, "video/mp4")
+                    self.assertEqual(content, b"mp4-data")
+                finally:
+                    with studio_server.JOBS_LOCK:
+                        studio_server.JOBS.pop(job_id, None)
+
+    def test_cross_origin_request_is_rejected(self):
+        body = json.dumps({"script": "some script"})
+        status, _, content = self.request(
+            "POST", "/api/preview", body,
+            {"Content-Type": "application/json",
+             "Host": f"127.0.0.1:{self.port}",
+             "Origin": "https://example.invalid"})
+        self.assertEqual(status, 403)
+        self.assertIn(b"Cross-origin", content)
+
+
+if __name__ == "__main__":
+    unittest.main()

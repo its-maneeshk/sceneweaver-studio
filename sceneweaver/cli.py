@@ -1,0 +1,142 @@
+"""SceneWeaver command-line entry point."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from .core import interpret_manuscript, project_name, write_overview
+from .film import FilmBuilder
+from .captions import SubtitleWriter
+from .speech import Narrator
+from .voice_conversion import RVCConverter
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="sceneweaver",
+        description="Build a local video production from a text manuscript.",
+    )
+    parser.add_argument("manuscript")
+    parser.add_argument("--output", "--outdir", default="productions")
+    parser.add_argument("--cache", "--cache-dir", default=".sceneweaver-cache")
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="regenerate the voice track instead of reusing its cached WAV",
+    )
+    parser.add_argument("--voice", default="af_heart")
+    parser.add_argument("--pace", "--speed", type=float, default=1.0)
+    parser.add_argument("--vertical", "--shorts", action="store_true")
+    parser.add_argument("--preview", action="store_true")
+    parser.add_argument(
+        "--narration-only", "--voiceover-only",
+        action="store_true",
+        help="create the Kokoro WAV for external voice conversion, then stop",
+    )
+    parser.add_argument("--no-captions", action="store_true")
+    parser.add_argument("--burn-captions", action="store_true")
+    parser.add_argument("--music", type=Path)
+    parser.add_argument("--music-volume", type=float, default=0.12)
+    parser.add_argument("--voiceover", "--finish-audio", type=Path,
+                        help="use an existing WAV (for example, converted in Applio)")
+    parser.add_argument("--rvc-model", help="convert Kokoro narration with this rvc_models/*.pth")
+    parser.add_argument("--rvc-pitch", type=int, default=0)
+    parser.add_argument(
+        "--provider", "--media-provider",
+        choices=("auto", "pixabay", "pexels", "none"), default="auto")
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument(
+        "--whisper-model",
+        "--whisper-size",
+        choices=("tiny", "base", "small", "medium", "large-v3"),
+        default=None,
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if not 0.5 <= args.pace <= 2.0:
+        raise SystemExit("--pace must be between 0.5 and 2.0.")
+    if not 0 <= args.music_volume <= 1:
+        raise SystemExit("--music-volume must be between 0 and 1.")
+    if args.no_captions and args.burn_captions:
+        raise SystemExit("--burn-captions cannot be used with --no-captions.")
+    if args.voiceover and args.rvc_model:
+        raise SystemExit("--voiceover and --rvc-model cannot be combined.")
+    if args.narration_only and (args.voiceover or args.rvc_model or args.preview):
+        raise SystemExit(
+            "--narration-only cannot be combined with --voiceover, --rvc-model, or --preview."
+        )
+    if not -24 <= args.rvc_pitch <= 24:
+        raise SystemExit("--rvc-pitch must be between -24 and 24.")
+    source = Path(args.manuscript).resolve()
+    plan = interpret_manuscript(source.read_text(encoding="utf-8"))
+    if not plan.beats:
+        raise SystemExit("The manuscript contains no narration.")
+
+    root = Path(__file__).resolve().parent.parent
+    destination = Path(args.output).resolve() / project_name(plan.title)
+    destination.mkdir(parents=True, exist_ok=True)
+    overview = write_overview(plan, destination / "production-plan.html")
+    print(f"Preview: {overview}")
+    if args.preview:
+        return 0
+
+    cache = Path(args.cache).resolve()
+    builder = FilmBuilder(root)
+    if args.voiceover:
+        narration = args.voiceover.expanduser().resolve()
+        if not narration.is_file():
+            raise SystemExit(f"Voiceover WAV does not exist: {narration}")
+    else:
+        narration = destination / "narration.wav"
+        print("[narration] Preparing voice track.", flush=True)
+        Narrator(root).narrate(
+            "\n".join(beat.words for beat in plan.beats),
+            narration,
+            args.voice,
+            args.pace,
+            cache=None if args.no_cache else cache,
+        )
+    if args.rvc_model:
+        narration = RVCConverter(root / "rvc_models").convert(
+            narration,
+            destination / "converted-narration.wav",
+            args.rvc_model,
+            args.rvc_pitch,
+            args.device,
+        )
+    if args.narration_only:
+        print(f"Narration WAV: {narration}")
+        return 0
+    subtitle_path = None
+    if not args.no_captions:
+        print("[captions] Transcribing timed words with Whisper.", flush=True)
+        subtitle_path = SubtitleWriter(args.whisper_model).create(
+            narration,
+            destination / "captions",
+            device=args.device,
+        )
+    print("[render] Building the scene timeline and MP4.", flush=True)
+    film = builder.build(
+        plan,
+        destination,
+        cache,
+        voice=args.voice,
+        pace=args.pace,
+        vertical=args.vertical,
+        provider=args.provider,
+        voice_track=narration,
+        music=args.music,
+        music_volume=args.music_volume,
+        subtitles=subtitle_path,
+        burn_subtitles=args.burn_captions,
+    )
+    print(f"Production: {film}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
