@@ -46,7 +46,7 @@ class SubtitleWriter:
             lines.append(
                 f"{number}\n{stamp(start)} --> {stamp(end)}\n{text}\n"
             )
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.mkdir(parents=True, exist_ok=True)
         target = destination / f"{voice_track.stem}.srt"
         target.write_text("\n".join(lines), encoding="utf-8")
         write_karaoke_ass(timed_words, target.with_suffix(".ass"))

@@ -7,11 +7,16 @@ import os
 import re
 import shutil
 import sys
+import urllib.error
 import urllib.request
 import wave
 from pathlib import Path
 
 import numpy as np
+
+
+class VoiceAssetDownloadError(RuntimeError):
+    """Raised when a required local speech model cannot be downloaded."""
 
 
 class Narrator:
@@ -110,6 +115,13 @@ def ensure_voice_assets(project_root: Path) -> None:
                 raise OSError(f"Model download was empty: {filename}")
             temporary.replace(destination)
             print(f"\r[models] {filename} ready.             ", flush=True)
+        except urllib.error.URLError as error:
+            temporary.unlink(missing_ok=True)
+            raise VoiceAssetDownloadError(
+                f"Could not download speech model '{filename}' from GitHub: "
+                f"{error.reason}. Check your internet connection, DNS settings, "
+                "or proxy access to github.com, then try generating again."
+            ) from error
         except Exception:
             temporary.unlink(missing_ok=True)
             raise

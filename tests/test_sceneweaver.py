@@ -1,12 +1,17 @@
 import tempfile
 import unittest
 import json
+import socket
+import sys
 import threading
 import wave
 from pathlib import Path
 from http.client import HTTPConnection
-from unittest.mock import patch
+from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock, patch
+from urllib.error import URLError
 
+from sceneweaver import speech
 from sceneweaver.core import (
     Beat,
     ProductionPlan,
@@ -14,7 +19,7 @@ from sceneweaver.core import (
     project_name,
     write_overview,
 )
-from sceneweaver.captions import stamp, write_karaoke_ass
+from sceneweaver.captions import SubtitleWriter, stamp, write_karaoke_ass
 from sceneweaver.film import FilmBuilder
 from sceneweaver import media
 from sceneweaver import studio_server
@@ -55,6 +60,39 @@ class SceneWeaverCoreTests(unittest.TestCase):
             self.assertIn("&lt;b&gt;red&lt;/b&gt;", content)
             self.assertNotIn("<b>red</b>", content)
 
+    def test_voice_asset_dns_failure_is_actionable_and_cleans_partial_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            model_dir = Path(directory)
+            partial = model_dir / "kokoro-v1.0.onnx.part"
+            partial.write_bytes(b"partial")
+            with patch.object(
+                speech.urllib.request,
+                "urlopen",
+                side_effect=URLError(socket.gaierror(11002, "getaddrinfo failed")),
+            ):
+                with self.assertRaises(speech.VoiceAssetDownloadError) as raised:
+                    speech.ensure_voice_assets(model_dir)
+            self.assertIn("DNS settings", str(raised.exception))
+            self.assertIn("github.com", str(raised.exception))
+            self.assertFalse(partial.exists())
+
+    def test_cli_reports_voice_asset_download_failure_without_traceback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "story.txt"
+            script.write_text("TITLE: Test\nA short story.", encoding="utf-8")
+            error = speech.VoiceAssetDownloadError(
+                "Could not download speech model. Check DNS settings."
+            )
+            with patch("sceneweaver.cli.Narrator.narrate", side_effect=error):
+                with self.assertRaises(SystemExit) as raised:
+                    cli_main([
+                        str(script),
+                        "--output", str(root / "output"),
+                        "--cache", str(root / "cache"),
+                    ])
+            self.assertEqual(str(raised.exception), str(error))
+
     def test_subtitle_timestamp(self):
         self.assertEqual(stamp(3661.234), "01:01:01,234")
 
@@ -67,6 +105,26 @@ class SceneWeaverCoreTests(unittest.TestCase):
             content = target.read_text(encoding="utf-8")
             self.assertIn(r"{\k25}Hello", content)
             self.assertIn(r"{\k25}world.", content)
+
+    def test_subtitle_writer_creates_new_destination_directory(self):
+        whisper = ModuleType("faster_whisper")
+        words = [SimpleNamespace(word=" Hello.", start=0.0, end=0.5)]
+        model = SimpleNamespace(
+            transcribe=lambda *args, **kwargs: (
+                [SimpleNamespace(words=words)],
+                None,
+            )
+        )
+        whisper.WhisperModel = Mock(return_value=model)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            voice_track = root / "narration.wav"
+            voice_track.touch()
+            destination = root / "captions"
+            with patch.dict(sys.modules, {"faster_whisper": whisper}):
+                result = SubtitleWriter().create(voice_track, destination)
+            self.assertTrue(result.is_file())
+            self.assertTrue(result.with_suffix(".ass").is_file())
 
 
 class MediaProviderTests(unittest.TestCase):

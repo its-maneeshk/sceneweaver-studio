@@ -8,7 +8,7 @@ from pathlib import Path
 from .core import interpret_manuscript, project_name, write_overview
 from .film import FilmBuilder
 from .captions import SubtitleWriter
-from .speech import Narrator
+from .speech import Narrator, VoiceAssetDownloadError
 from .voice_conversion import RVCConverter
 
 
@@ -93,13 +93,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         narration = destination / "narration.wav"
         print("[narration] Preparing voice track.", flush=True)
-        Narrator(root).narrate(
-            "\n".join(beat.words for beat in plan.beats),
-            narration,
-            args.voice,
-            args.pace,
-            cache=None if args.no_cache else cache,
-        )
+        try:
+            Narrator(root).narrate(
+                "\n".join(beat.words for beat in plan.beats),
+                narration,
+                args.voice,
+                args.pace,
+                cache=None if args.no_cache else cache,
+            )
+        except VoiceAssetDownloadError as error:
+            raise SystemExit(str(error)) from None
     if args.rvc_model:
         narration = RVCConverter(root / "rvc_models").convert(
             narration,
