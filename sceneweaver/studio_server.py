@@ -25,6 +25,7 @@ from .film import (
     visual_duration,
     visual_fit_mode,
 )
+from .speech import DEFAULT_KOKORO_VOICES, KOKORO_VOICES
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -258,15 +259,17 @@ class StudioHandler(BaseHTTPRequestHandler):
         })
 
     def start_render(self, data: dict, text: str):
-        voice = data.get("voice", "af_heart")
+        language = data.get("language", "en")
+        if not isinstance(language, str) or language not in {"en", "hi", "ne"}:
+            return self._json(400, {"error": "Choose English, Hindi, or Nepali audio."})
+        voice = data.get(
+            "voice", DEFAULT_KOKORO_VOICES.get(language, "af_heart"))
         rvc_model = data.get("rvc_model")
         if isinstance(voice, str) and voice.startswith("rvc:"):
             rvc_model = voice.partition(":")[2]
-            voice = "af_heart"
-        if not isinstance(voice, str) or voice not in {
-            "af_heart", "af_bella", "af_nicole", "af_sarah",
-            "am_adam", "am_michael", "am_fenrir", "bf_emma", "bm_george",
-        }:
+            voice = DEFAULT_KOKORO_VOICES.get(language, "af_heart")
+        voice_language = language if language in KOKORO_VOICES else "en"
+        if not isinstance(voice, str) or voice not in KOKORO_VOICES[voice_language]:
             return self._json(400, {"error": "Choose a supported narrator voice."})
         try:
             pace = float(data.get("pace", 1.0))
@@ -308,6 +311,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "Voiceover path must be text."})
         if voiceover and not Path(voiceover).expanduser().is_file():
             return self._json(400, {"error": "The selected voiceover WAV does not exist."})
+        if language == "ne" and not voiceover:
+            return self._json(400, {
+                "error": "Kokoro does not include Nepali narration. Select Nepali and provide a narration WAV."
+            })
         if rvc_model is not None and (
             not isinstance(rvc_model, str) or
             rvc_model not in {
@@ -341,6 +348,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             "--output", str(ROOT / "productions"),
             "--cache", str(ROOT / ".sceneweaver-cache"),
             "--voice", voice,
+            "--language", language,
             "--pace", str(pace),
             "--provider", provider,
             "--device", device,

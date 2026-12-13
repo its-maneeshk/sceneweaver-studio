@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -11,7 +12,12 @@ from .core import interpret_manuscript, project_name, write_overview
 from .film import FilmBuilder
 from .captions import SubtitleWriter
 from .progress import report_progress
-from .speech import Narrator, VoiceAssetDownloadError
+from .speech import (
+    DEFAULT_KOKORO_VOICES,
+    KOKORO_VOICES,
+    Narrator,
+    VoiceAssetDownloadError,
+)
 from .voice_conversion import RVCConverter
 
 
@@ -28,7 +34,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="regenerate the voice track instead of reusing its cached WAV",
     )
-    parser.add_argument("--voice", default="af_heart")
+    parser.add_argument("--voice")
+    parser.add_argument(
+        "--language", choices=("en", "hi", "ne"), default="en",
+        help="narration language: English, Hindi, or Nepali with --voiceover",
+    )
     parser.add_argument("--pace", "--speed", type=float, default=1.0)
     parser.add_argument("--vertical", "--shorts", action="store_true")
     parser.add_argument("--preview", action="store_true")
@@ -63,7 +73,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     args = build_parser().parse_args(argv)
+    voice = args.voice or DEFAULT_KOKORO_VOICES.get(args.language, "af_heart")
     if not 0.5 <= args.pace <= 2.0:
         raise SystemExit("--pace must be between 0.5 and 2.0.")
     if not 0 <= args.music_volume <= 1:
@@ -76,6 +89,16 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(
             "--narration-only cannot be combined with --voiceover, --rvc-model, or --preview."
         )
+    if not args.preview and not args.voiceover:
+        if args.language == "ne":
+            raise SystemExit(
+                "Local Kokoro narration does not support Nepali. "
+                "Provide a Nepali WAV with --voiceover."
+            )
+        if voice not in KOKORO_VOICES[args.language]:
+            raise SystemExit(
+                f"Voice '{voice}' is not available for language '{args.language}'."
+            )
     if not -24 <= args.rvc_pitch <= 24:
         raise SystemExit("--rvc-pitch must be between -24 and 24.")
     source = Path(args.manuscript).resolve()
@@ -106,9 +129,10 @@ def main(argv: list[str] | None = None) -> int:
             _, scene_durations = Narrator(root).narrate_segments(
                 [beat.words for beat in plan.beats],
                 narration,
-                args.voice,
+                voice,
                 args.pace,
                 cache=None if args.no_cache else cache,
+                language=args.language,
             )
         except VoiceAssetDownloadError as error:
             raise SystemExit(str(error)) from None
@@ -135,13 +159,14 @@ def main(argv: list[str] | None = None) -> int:
             narration,
             destination / "captions",
             device=args.device,
+            language=args.language,
         )
     print("[render] Building the scene timeline and MP4.", flush=True)
     film = builder.build(
         plan,
         destination,
         cache,
-        voice=args.voice,
+        voice=voice,
         pace=args.pace,
         vertical=args.vertical,
         provider=args.provider,

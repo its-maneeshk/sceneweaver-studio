@@ -34,6 +34,7 @@ python -m sceneweaver.cli MANUSCRIPT
   --cache .sceneweaver-cache
   --no-cache
   --voice af_heart
+  --language en|hi|ne
   --pace 1.0
   --vertical
   --preview
@@ -63,6 +64,21 @@ matching `.index` voice models under `rvc_models/`, then select `--rvc-model`.
 For the Applio round trip, run once with `--narration-only`, convert the
 resulting narration WAV externally, then render the converted audio with
 `--voiceover path/to/converted.wav`.
+
+## Narration languages
+
+The local Kokoro model can generate English (`--language en`) and Hindi
+(`--language hi`) narration. Hindi voices include `hf_alpha`, `hf_beta`,
+`hm_omega`, and `hm_psi`. Nepali (`--language ne`) is available when you provide
+a Nepali narration WAV using `--voiceover`; the bundled Kokoro model does not
+include a Nepali voice. The language option selects speech synthesis, not
+translation, so write the manuscript in the selected language. English defaults
+to `af_heart`, Kokoro's highest-rated English voice. Narration is synthesized
+as complete pause-delimited phrases rather than resetting for every sentence.
+Continuous prosody is enabled when the installed model export supports timing
+outputs; older model files remain usable with standard phrase synthesis.
+The selected language is also passed to Whisper for captions, reducing Hindi
+speech being auto-detected as Urdu.
 
 ## Local visuals and timing
 

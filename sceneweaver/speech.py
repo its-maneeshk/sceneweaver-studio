@@ -20,6 +20,17 @@ import numpy as np
 from .progress import report_progress
 
 
+KOKORO_LANG_CODES = {"en": "en-us", "hi": "hi"}
+KOKORO_VOICES = {
+    "en": frozenset({
+        "af_heart", "af_bella", "af_nicole", "af_sarah",
+        "am_adam", "am_michael", "am_fenrir", "bf_emma", "bm_george",
+    }),
+    "hi": frozenset({"hf_alpha", "hf_beta", "hm_omega", "hm_psi"}),
+}
+DEFAULT_KOKORO_VOICES = {"en": "af_heart", "hi": "hf_alpha"}
+
+
 class VoiceAssetDownloadError(RuntimeError):
     """Raised when a required local speech model cannot be downloaded."""
 
@@ -44,9 +55,10 @@ class Narrator:
         return self._engine
 
     def narrate(self, text: str, target: Path, voice: str,
-                pace: float, cache: Path | None = None) -> float:
+                pace: float, cache: Path | None = None,
+                language: str = "en") -> float:
         duration, _ = self.narrate_segments(
-            [text], target, voice, pace, cache=cache)
+            [text], target, voice, pace, cache=cache, language=language)
         return duration
 
     def narrate_segments(
@@ -56,15 +68,24 @@ class Narrator:
         voice: str,
         pace: float,
         cache: Path | None = None,
+        language: str = "en",
     ) -> tuple[float, list[float]]:
         if not 0.5 <= pace <= 2.0:
             raise ValueError("Narration pace must be between 0.5 and 2.0.")
         if not segments or not any(segment.strip() for segment in segments):
             raise ValueError("Cannot synthesize an empty narration.")
+        lang_code = KOKORO_LANG_CODES.get(language)
+        if lang_code is None:
+            raise ValueError(
+                "Local Kokoro narration supports English and Hindi. "
+                "For Nepali, provide a narration WAV."
+            )
+        if voice not in KOKORO_VOICES[language]:
+            raise ValueError(f"Voice '{voice}' is not available for {language}.")
         text = "\n".join(segments)
         stage_started = time.monotonic()
         fingerprint = hashlib.sha256(
-            f"scene-segments-v1\0{text}\0{voice}\0{pace}".encode("utf-8")
+            f"scene-segments-v3\0{text}\0{voice}\0{pace}\0{language}".encode("utf-8")
         ).hexdigest()
         cached = cache / "voice" / f"{fingerprint}.wav" if cache else None
         if cached and cached.is_file():
@@ -92,6 +113,15 @@ class Narrator:
         report_progress(
             "voicing", 0, len(segments), phase="started", started_at=stage_started)
         engine = self.load()
+        has_timings = getattr(engine, "has_timings", False)
+        continuous_synthesis = has_timings is True
+        if has_timings is False:
+            print(
+                "[narration] This Kokoro export lacks timing data; using "
+                "standard phrase synthesis. Refresh model assets for "
+                "continuous synthesis.",
+                flush=True,
+            )
         frames = []
         sample_rate = 24000
         segment_durations = []
@@ -108,13 +138,15 @@ class Narrator:
             segment_frames = []
             passages = re.split(r"\[PAUSE\]", segment, flags=re.I)
             for passage_index, passage in enumerate(passages):
-                for sentence in re.split(r"(?<=[.!?])\s+", passage.strip()):
-                    if sentence:
-                        samples, sample_rate = engine.create(
-                            sentence, voice=voice, speed=pace, lang="en-us"
-                        )
-                        segment_frames.append(
-                            np.asarray(samples, dtype=np.float32))
+                if passage.strip():
+                    samples, sample_rate = engine.create(
+                        passage.strip(),
+                        voice=voice,
+                        speed=pace,
+                        lang=lang_code,
+                        continuous=continuous_synthesis,
+                    )
+                    segment_frames.append(np.asarray(samples, dtype=np.float32))
                 is_pause = passage_index < len(passages) - 1
                 is_final_passage = (
                     index - 1 == last_content_segment
@@ -191,7 +223,7 @@ class Narrator:
 def ensure_voice_assets(project_root: Path) -> None:
     base = (
         "https://github.com/thewh1teagle/kokoro-onnx/releases/download/"
-        "model-files-v1.0/"
+        "model-files-v1.1/"
     )
     for filename in ("kokoro-v1.0.onnx", "voices-v1.0.bin"):
         destination = project_root / filename

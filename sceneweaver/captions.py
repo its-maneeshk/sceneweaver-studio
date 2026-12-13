@@ -20,7 +20,7 @@ class SubtitleWriter:
         )
 
     def create(self, voice_track: Path, destination: Path,
-               device: str = "auto") -> Path:
+               device: str = "auto", language: str | None = None) -> Path:
         stage_started = time.monotonic()
         try:
             with wave.open(str(voice_track), "rb") as audio:
@@ -44,7 +44,10 @@ class SubtitleWriter:
             device="cuda" if use_cuda else "cpu",
             compute_type="float16" if use_cuda else "int8",
         )
-        segments, _ = model.transcribe(str(voice_track), word_timestamps=True)
+        transcribe_options = {"word_timestamps": True}
+        if language is not None:
+            transcribe_options["language"] = language
+        segments, _ = model.transcribe(str(voice_track), **transcribe_options)
         lines = []
         timed_words = []
         segment_count = 0

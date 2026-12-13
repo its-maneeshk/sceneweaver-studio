@@ -1,3 +1,4 @@
+import io
 import tempfile
 import unittest
 import json
@@ -103,6 +104,34 @@ class SceneWeaverCoreTests(unittest.TestCase):
             self.assertAlmostEqual(sum(segment_durations), duration, places=6)
             self.assertAlmostEqual(segment_durations[0], 0.01, places=2)
             self.assertAlmostEqual(segment_durations[1], 0.44, places=2)
+            self.assertTrue(all(
+                call.kwargs["continuous"] is False
+                for call in engine.create.call_args_list
+            ))
+
+    def test_narrator_uses_hindi_voice_and_language(self):
+        narrator = speech.Narrator(Path("."))
+        engine = Mock()
+        engine.has_timings = True
+        engine.create.return_value = (
+            speech.np.ones(240, dtype=speech.np.float32), 24000)
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "hindi.wav"
+            with patch.object(narrator, "load", return_value=engine):
+                narrator.narrate_segments(
+                    ["नमस्ते। आप कैसे हैं?"], target, "hf_alpha", 1.0,
+                    language="hi")
+            engine.create.assert_called_once_with(
+                "नमस्ते। आप कैसे हैं?", voice="hf_alpha", speed=1.0,
+                lang="hi", continuous=True)
+            self.assertTrue(target.is_file())
+
+    def test_narrator_rejects_languages_without_local_tts(self):
+        narrator = speech.Narrator(Path("."))
+        with self.assertRaisesRegex(ValueError, "provide a narration WAV"):
+            narrator.narrate_segments(
+                ["नमस्ते"], Path("unused.wav"), "af_heart", 1.0,
+                language="ne")
 
     def test_cli_reports_voice_asset_download_failure_without_traceback(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -121,6 +150,42 @@ class SceneWeaverCoreTests(unittest.TestCase):
                     ])
             self.assertEqual(str(raised.exception), str(error))
 
+    def test_cli_requires_voiceover_for_nepali(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "story.txt"
+            script.write_text("TITLE: Test\nA short story.", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "Nepali WAV"):
+                cli_main([str(script), "--language", "ne"])
+
+    def test_cli_handles_non_cp1252_production_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "story.txt"
+            script.write_text("TITLE: नमस्ते\nA short story.", encoding="utf-8")
+            voiceover = root / "voiceover.wav"
+            voiceover.write_bytes(b"wav")
+            output_path = root / "output" / "नमस्ते.mp4"
+            captured = io.BytesIO()
+            console = io.TextIOWrapper(captured, encoding="cp1252")
+            with patch("sys.stdout", console), \
+                    patch("sceneweaver.cli.FilmBuilder") as film_builder:
+                film_builder.return_value.build.return_value = output_path
+                result = cli_main([
+                    str(script),
+                    "--output", str(root / "productions"),
+                    "--cache", str(root / "cache"),
+                    "--voiceover", str(voiceover),
+                    "--no-captions",
+                    "--provider", "none",
+                ])
+                console.flush()
+                output = captured.getvalue().decode("utf-8")
+            console.close()
+            self.assertEqual(result, 0)
+            self.assertIn("Production:", output)
+            self.assertIn("नमस्ते.mp4", output)
+
     def test_subtitle_timestamp(self):
         self.assertEqual(stamp(3661.234), "01:01:01,234")
 
@@ -136,13 +201,12 @@ class SceneWeaverCoreTests(unittest.TestCase):
 
     def test_subtitle_writer_creates_new_destination_directory(self):
         whisper = ModuleType("faster_whisper")
-        words = [SimpleNamespace(word=" Hello.", start=0.0, end=0.5)]
-        model = SimpleNamespace(
-            transcribe=lambda *args, **kwargs: (
-                [SimpleNamespace(words=words)],
-                None,
-            )
-        )
+        words = [SimpleNamespace(word=" नमस्ते।", start=0.0, end=0.5)]
+        transcribe = Mock(return_value=(
+            [SimpleNamespace(words=words)],
+            None,
+        ))
+        model = SimpleNamespace(transcribe=transcribe)
         whisper.WhisperModel = Mock(return_value=model)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -154,9 +218,13 @@ class SceneWeaverCoreTests(unittest.TestCase):
                 stream.writeframes(b"\0\0" * 12000)
             destination = root / "captions"
             with patch.dict(sys.modules, {"faster_whisper": whisper}):
-                result = SubtitleWriter().create(voice_track, destination)
+                result = SubtitleWriter().create(
+                    voice_track, destination, language="hi")
             self.assertTrue(result.is_file())
             self.assertTrue(result.with_suffix(".ass").is_file())
+            self.assertIn("नमस्ते", result.read_text(encoding="utf-8"))
+            transcribe.assert_called_once_with(
+                str(voice_track), word_timestamps=True, language="hi")
 
 
 class MediaProviderTests(unittest.TestCase):
@@ -420,6 +488,67 @@ class LocalStudioRoutesTests(unittest.TestCase):
         status, _, content = self.request("GET", "/api/config")
         self.assertEqual(status, 200)
         self.assertIn(b'"rvc_models"', content)
+
+    def test_render_requires_narration_wav_for_nepali(self):
+        body = json.dumps({
+            "script": "TITLE: Nepali Audio\nA short scene.",
+            "language": "ne",
+            "voice": "af_heart",
+        })
+        status, _, content = self.request(
+            "POST", "/api/render", body,
+            {"Content-Type": "application/json",
+             "Host": f"127.0.0.1:{self.port}"})
+        self.assertEqual(status, 400)
+        self.assertIn(b"provide a narration WAV", content)
+
+    def test_render_rejects_english_voice_for_hindi(self):
+        body = json.dumps({
+            "script": "TITLE: Hindi Audio\nA short scene.",
+            "language": "hi",
+            "voice": "af_heart",
+        })
+        status, _, content = self.request(
+            "POST", "/api/render", body,
+            {"Content-Type": "application/json",
+             "Host": f"127.0.0.1:{self.port}"})
+        self.assertEqual(status, 400)
+        self.assertIn(b"supported narrator voice", content)
+
+    def test_hindi_render_passes_language_and_voice_to_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            captured_commands = []
+            started = threading.Event()
+
+            def capture_command(_job_id, command, _environment):
+                captured_commands.append(command)
+                started.set()
+
+            with patch.object(studio_server, "ROOT", root), \
+                    patch.object(studio_server, "WORK", root / "studio-work"), \
+                    patch.object(
+                        StudioHandler, "_run_job",
+                        side_effect=capture_command,
+                    ):
+                body = json.dumps({
+                    "script": "TITLE: Hindi Audio\nएक छोटा दृश्य।",
+                    "language": "hi",
+                    "voice": "hf_alpha",
+                    "captions": False,
+                })
+                status, _, content = self.request(
+                    "POST", "/api/render", body,
+                    {"Content-Type": "application/json",
+                     "Host": f"127.0.0.1:{self.port}"})
+                self.assertEqual(status, 202)
+                self.assertTrue(started.wait(timeout=2))
+                command = captured_commands[0]
+                self.assertEqual(command[command.index("--language") + 1], "hi")
+                self.assertEqual(command[command.index("--voice") + 1], "hf_alpha")
+                job_id = json.loads(content)["id"]
+                with studio_server.JOBS_LOCK:
+                    studio_server.JOBS.pop(job_id, None)
 
     def test_download_is_scoped_to_generated_output(self):
         job_id = "b" * 32

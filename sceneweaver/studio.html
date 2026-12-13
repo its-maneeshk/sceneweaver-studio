@@ -209,7 +209,14 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
         </div>
         <div class="group">
           <p class="group-title">Voice & audio</p>
-          <label for="voice">Kokoro voice / installed RVC voice</label>
+          <label for="language">Audio language</label>
+          <select id="language">
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+            <option value="ne">Nepali (narration WAV)</option>
+          </select>
+          <p class="note" id="language-note">English narration is generated locally.</p>
+          <label for="voice" id="voice-label">Kokoro voice / installed RVC voice</label>
           <select id="voice" autocomplete="off">
             <option>af_heart</option><option>af_bella</option><option>af_nicole</option>
             <option>af_sarah</option><option>am_adam</option><option>am_michael</option>
@@ -217,8 +224,9 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
           </select>
           <label for="pace">Voice speed <span id="pace-value">1.00×</span></label>
           <input id="pace" type="range" min="0.75" max="1.25" value="1" step="0.05">
-          <label for="voiceover">Existing narration WAV (optional)</label>
+          <label for="voiceover" id="voiceover-label">Existing narration WAV (optional)</label>
           <input id="voiceover" type="text" placeholder="C:\Audio\narration.wav">
+          <p class="note" id="voiceover-note"></p>
           <label for="pitch">RVC pitch <span id="pitch-value">0 semitones</span></label>
           <input id="pitch" type="range" min="-12" max="12" value="0" step="1">
           <label for="music">Background music path (optional)</label>
@@ -287,7 +295,52 @@ $("pitch").addEventListener("input",()=>{$("pitch-value").textContent=$("pitch")
 $("music-volume").addEventListener("input",()=>{$("volume-value").textContent=Number($("music-volume").value).toFixed(2)});
 $("burn").onchange=()=>{if($("burn").checked)$("captions").checked=true};
 $("captions").onchange=()=>{if(!$("captions").checked)$("burn").checked=false};
-function options(){return {script:$("script").value,voice:$("voice").value,
+const kokoroVoices={
+  en:["af_heart","af_bella","af_nicole","af_sarah","am_adam","am_michael","am_fenrir","bf_emma","bm_george"],
+  hi:["hf_alpha","hf_beta","hm_omega","hm_psi"]
+};
+const defaultVoices={en:"af_heart",hi:"hf_alpha"};
+let rvcModels=[];
+function updateVoiceOptions(){
+  const language=$("language").value;
+  const voice=$("voice");
+  voice.replaceChildren();
+  for(const name of kokoroVoices[language]||[]){
+    const option=document.createElement("option");
+    option.value=name;
+    option.textContent=language==="en"&&name==="af_heart"?
+      `${name} · recommended`:name;
+    voice.appendChild(option);
+  }
+  if(language==="ne"){
+    const option=document.createElement("option");
+    option.value="af_heart";option.textContent="Unavailable for Nepali";
+    voice.appendChild(option);
+    voice.disabled=true;
+    $("voice-label").textContent="Built-in voice";
+    $("language-note").textContent="Kokoro has no Nepali voice; provide a Nepali narration WAV below.";
+    $("voiceover-label").textContent="Nepali narration WAV (required)";
+    $("voiceover").placeholder="C:\\Audio\\nepali-narration.wav";
+    $("voiceover-note").textContent="Use a WAV file containing the Nepali narration.";
+    return;
+  }
+  for(const name of rvcModels){
+    const option=document.createElement("option");
+    option.value="rvc:"+name;option.textContent="RVC · "+name;voice.appendChild(option);
+  }
+  voice.disabled=false;
+  voice.value=defaultVoices[language];
+  $("voice-label").textContent=language==="hi"?"Kokoro Hindi voice":"Kokoro voice / installed RVC voice";
+  $("language-note").textContent=language==="hi"?
+    "Hindi is synthesized locally; write your script in Hindi. Voice options are more limited than English.":
+    "English is generated locally; af_heart is Kokoro's highest-rated voice.";
+  $("voiceover-label").textContent="Existing narration WAV (optional)";
+  $("voiceover").placeholder="C:\\Audio\\narration.wav";
+  $("voiceover-note").textContent="Use this to supply an already-generated narration track.";
+}
+$("language").addEventListener("change",updateVoiceOptions);
+updateVoiceOptions();
+function options(){return {script:$("script").value,language:$("language").value,voice:$("voice").value,
   pace:Number($("pace").value),provider:$("provider").value,music:$("music").value.trim(),
   visuals_dir:$("visuals-dir").value.trim(),rvc_pitch:Number($("pitch").value),
   voiceover:$("voiceover").value.trim(),whisper_model:$("whisper").value,
@@ -436,10 +489,8 @@ function updateDraftStats(){
 $("script").addEventListener("input",updateDraftStats);
 updateDraftStats();
 fetch("/api/config").then(response=>response.json()).then(config=>{
-  for(const name of config.rvc_models||[]){
-    const option=document.createElement("option");option.value="rvc:"+name;
-    option.textContent="RVC · "+name;$("voice").appendChild(option);
-  }
+  rvcModels=config.rvc_models||[];
+  updateVoiceOptions();
 }).catch(()=>{});
 $("preview").onclick=async()=>{
   $("status").textContent="Checking storyboard…";$("status-stage").textContent="Pre-render check";
