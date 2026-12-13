@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="sceneweaver/static/favicon.svg" alt="SceneWeaver Studio product icon" width="96">
+</p>
+
 # SceneWeaver Studio
 
 SceneWeaver turns a plain-text manuscript into an MP4 with local narration,
