@@ -29,11 +29,12 @@ from sceneweaver.captions import (
     stamp,
     write_karaoke_ass,
 )
-from sceneweaver.film import FilmBuilder, scene_frame_counts
+from sceneweaver.film import FilmBuilder, scene_frame_counts, stretch_filter
 from sceneweaver import media
 from sceneweaver import studio_server
 from sceneweaver.studio_server import StudioHandler, StudioServer
 from sceneweaver.cli import main as cli_main
+from sceneweaver.voice_conversion import RVCConverter
 
 
 class SceneWeaverCoreTests(unittest.TestCase):
@@ -42,7 +43,7 @@ class SceneWeaverCoreTests(unittest.TestCase):
         self.assertIn(status["classification"], {
             "Capable",
             "Moderate / Slower",
-            "Weak — May Slow & Heat Up",
+            "Weak - May Slow & Heat Up",
         })
         self.assertGreaterEqual(status["cpu_threads"], 1)
         self.assertIn("impact", status)
@@ -51,6 +52,160 @@ class SceneWeaverCoreTests(unittest.TestCase):
         counts = scene_frame_counts([0.3, 0.3, 0.4])
         self.assertEqual(counts, [9, 9, 12])
         self.assertEqual(sum(counts), 30)
+
+    def test_short_clip_stretch_filter_uses_slowdown_and_frame_extension(self):
+        filter_text = stretch_filter(0.15, 0.45)
+        self.assertIn("setpts=", filter_text)
+        self.assertIn("tpad=stop_mode=clone", filter_text)
+        self.assertNotIn("stream_loop", filter_text)
+        self.assertIn("3.0000", filter_text)
+        self.assertIn("tpad=stop_mode=clone", stretch_filter(None, 0.45))
+
+    def test_stock_clip_render_does_not_repeat_short_source(self):
+        builder = FilmBuilder(Path("."), ffmpeg="ffmpeg")
+        with patch("sceneweaver.film.subprocess.run") as run:
+            builder._make_stock_clip(
+                Path("short-stock.mp4"),
+                Path("output.mp4"),
+                64,
+                64,
+                14,
+                source_duration=0.15,
+                target_duration=0.45,
+            )
+        command = run.call_args.args[0]
+        self.assertNotIn("-stream_loop", command)
+        filter_text = command[command.index("-vf") + 1]
+        self.assertIn("setpts=", filter_text)
+        self.assertIn("tpad=stop_mode=clone", filter_text)
+
+    def test_caption_cuda_failure_falls_back_to_cpu(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            voice = root / "narration.wav"
+            with wave.open(str(voice), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 2400)
+            timed_words = [
+                SimpleNamespace(
+                    word=" Hello",
+                    start=0.0,
+                    end=0.1,
+                )
+            ]
+            cpu_model = SimpleNamespace(transcribe=Mock(return_value=(
+                [SimpleNamespace(words=timed_words)],
+                None,
+            )))
+
+            def failed_cuda_segments():
+                yield SimpleNamespace(words=[])
+                raise RuntimeError(
+                    "libcublas.so.12: cannot open shared object file")
+
+            cuda_model = SimpleNamespace(transcribe=Mock(return_value=(
+                failed_cuda_segments(),
+                None,
+            )))
+
+            def whisper_model_factory(*args, **kwargs):
+                if kwargs.get("device") == "cuda":
+                    return cuda_model
+                return cpu_model
+
+            whisper = ModuleType("faster_whisper")
+            whisper.WhisperModel = Mock(side_effect=whisper_model_factory)
+            with patch.dict(sys.modules, {"faster_whisper": whisper}):
+                subtitle = SubtitleWriter("tiny").create(
+                    voice,
+                    root / "captions",
+                    device="cuda",
+                )
+            self.assertIsNotNone(subtitle)
+            calls = whisper.WhisperModel.call_args_list
+            self.assertEqual(calls[0].kwargs["device"], "cuda")
+            self.assertEqual(calls[1].kwargs["device"], "cpu")
+
+    def test_caption_cpu_failure_disables_captions_cleanly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            voice = root / "narration.wav"
+            with wave.open(str(voice), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 2400)
+            whisper = ModuleType("faster_whisper")
+            whisper.WhisperModel = Mock(
+                side_effect=RuntimeError("insufficient memory"))
+            with patch.dict(sys.modules, {"faster_whisper": whisper}):
+                subtitle = SubtitleWriter("base").create(
+                    voice,
+                    root / "captions",
+                    device="cpu",
+                )
+            self.assertIsNone(subtitle)
+
+    def test_rvc_cuda_failure_retries_conversion_on_cpu(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            models = root / "models"
+            models.mkdir()
+            (models / "voice.pth").touch()
+            source = root / "input.wav"
+            source.write_bytes(b"input")
+            devices = []
+
+            class FakeRVCInference:
+                def __init__(self, models_dir, device):
+                    devices.append(device)
+                    if device == "cuda":
+                        raise RuntimeError("CUDA out of memory")
+
+                def load_model(self, model):
+                    pass
+
+                def set_params(self, **kwargs):
+                    pass
+
+                def infer_file(self, input_path, output_path):
+                    Path(output_path).write_bytes(b"converted")
+
+            infer = ModuleType("rvc_python.infer")
+            infer.RVCInference = FakeRVCInference
+            package = ModuleType("rvc_python")
+            package.__path__ = []
+            with patch.dict(sys.modules, {
+                "rvc_python": package,
+                "rvc_python.infer": infer,
+            }):
+                result = RVCConverter(models).convert(
+                    source, root / "converted.wav", "voice", 0, "cuda")
+            self.assertEqual(devices, ["cuda", "cpu"])
+            self.assertEqual(result.read_bytes(), b"converted")
+
+    def test_cache_cleanup_removes_cache_only_and_reports_size(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = root / ".sceneweaver-cache"
+            (cache / "voice").mkdir(parents=True)
+            (cache / "voice" / "small.wav").write_bytes(b"x" * 128)
+            outside = root / "keep.txt"
+            outside.write_bytes(b"keep")
+            self.assertEqual(studio_server.directory_size(cache), 128)
+            removed = studio_server.cleanup_cache(cache)
+            self.assertEqual(removed, 128)
+            self.assertTrue(cache.is_dir())
+            self.assertEqual(studio_server.directory_size(cache), 0)
+            self.assertTrue(outside.is_file())
+
+    def test_cache_cleanup_rejects_a_symlink_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(Path, "is_symlink", return_value=True):
+                with self.assertRaisesRegex(ValueError, "symbolic-link"):
+                    studio_server.cleanup_cache(Path(directory) / "cache")
 
     def test_manuscript_has_distinct_shot_beats(self):
         plan = interpret_manuscript(
@@ -419,6 +574,37 @@ class MediaProviderTests(unittest.TestCase):
 
 
 class FilmRenderSmokeTests(unittest.TestCase):
+    def test_short_stock_video_is_stretched_to_target_duration(self):
+        try:
+            import av
+            import imageio_ffmpeg
+        except ImportError:
+            self.skipTest("PyAV and imageio-ffmpeg are required")
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "short.mp4"
+            target = root / "stretched.mp4"
+            subprocess.run([
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=blue:s=64x64:r=30",
+                "-t", "0.15", "-an", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p", str(source),
+            ], check=True)
+            with av.open(str(source)) as clip:
+                source_duration = clip.duration / av.time_base
+            FilmBuilder(root, ffmpeg=ffmpeg)._make_stock_clip(
+                source,
+                target,
+                64,
+                64,
+                18,
+                source_duration=source_duration,
+                target_duration=0.6,
+            )
+            with av.open(str(target)) as clip:
+                rendered_duration = clip.duration / av.time_base
+            self.assertAlmostEqual(rendered_duration, 0.6, delta=0.08)
     def test_local_stills_and_clips_fit_the_voice_segments(self):
         try:
             import av
@@ -584,6 +770,13 @@ class FilmRenderSmokeTests(unittest.TestCase):
             self.skipTest("imageio-ffmpeg is not installed")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            stale_project = root / "output" / "CLI-Smoke"
+            stale_captions = stale_project / "captions"
+            stale_captions.mkdir(parents=True)
+            (stale_captions / "external.srt").write_text("old", encoding="utf-8")
+            (stale_captions / "external.ass").write_text("old", encoding="utf-8")
+            (stale_project / "CLI Smoke.srt").write_text("old", encoding="utf-8")
+            (stale_project / "CLI Smoke.ass").write_text("old", encoding="utf-8")
             script = root / "story.txt"
             script.write_text(
                 "TITLE: CLI Smoke\n[SHOT: quiet shoreline]\nA short test.",
@@ -606,6 +799,40 @@ class FilmRenderSmokeTests(unittest.TestCase):
             self.assertEqual(result, 0)
             self.assertTrue((root / "output" / "CLI-Smoke" / "CLI Smoke.mp4").is_file())
             self.assertTrue((root / "output" / "CLI-Smoke" / "storyboard.html").is_file())
+            self.assertFalse((stale_captions / "external.srt").exists())
+            self.assertFalse((stale_project / "CLI Smoke.srt").exists())
+
+    def test_cli_reports_cloud_visual_outage_without_traceback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "story.txt"
+            script.write_text(
+                "TITLE: Cloud Failure\n[SHOT: landscape]\nTest narration.",
+                encoding="utf-8",
+            )
+            audio = root / "external.wav"
+            with wave.open(str(audio), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 2400)
+            with patch(
+                "sceneweaver.cli.FilmBuilder.build",
+                side_effect=media.VisualProviderError(
+                    "Pollinations.ai could not generate this scene image (HTTP 503)."
+                ),
+            ):
+                with self.assertRaises(SystemExit) as raised:
+                    cli_main([
+                        str(script),
+                        "--output", str(root / "output"),
+                        "--cache", str(root / "cache"),
+                        "--voiceover", str(audio),
+                        "--no-captions",
+                        "--provider", "pollinations",
+                    ])
+            self.assertIn("HTTP 503", str(raised.exception))
+            self.assertNotIn("Traceback", str(raised.exception))
 
 
 class LocalStudioRoutesTests(unittest.TestCase):
@@ -645,6 +872,8 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertIn(b"LTX-Video", content)
         self.assertIn(b'id="pixabay-key"', content)
         self.assertIn(b'id="pexels-key"', content)
+        self.assertIn(b'id="local-visuals-config" hidden', content)
+        self.assertIn(b'$("local-visuals-config").hidden=provider!=="local"', content)
         self.assertIn(b'value="none" selected>Simple visuals', content)
         self.assertIn(b'id="cancel-render" hidden', content)
         self.assertIn(b'Burn into MP4 (off by default)', content)
@@ -692,6 +921,31 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertIn("providers", config)
         self.assertFalse(any("key" in key.casefold() for key in config))
         self.assertNotIn("api_key", content.decode("utf-8").casefold())
+
+    def test_storage_cleanup_is_blocked_while_render_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = root / ".sceneweaver-cache"
+            cache.mkdir()
+            keep = cache / "keep.bin"
+            keep.write_bytes(b"running-render-data")
+            body = json.dumps({"target": "cache"})
+            with patch.object(studio_server, "ROOT", root), patch.dict(
+                studio_server.JOBS,
+                {"active-test": {"status": "running"}},
+            ):
+                status, _, content = self.request(
+                    "POST",
+                    "/api/storage/cleanup",
+                    body,
+                    {
+                        "Content-Type": "application/json",
+                        "Host": f"127.0.0.1:{self.port}",
+                    },
+                )
+            self.assertEqual(status, 409)
+            self.assertTrue(keep.exists())
+            self.assertIn(b"while a render is running", content)
 
     def test_projects_api_lists_existing_outputs_and_scoped_video(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -931,6 +1185,7 @@ class LocalStudioRoutesTests(unittest.TestCase):
                     "voice": "hf_alpha",
                     "captions": False,
                     "caption_highlight": False,
+                    "no_cache": True,
                     "pexels_key": "render-only-test-key",
                 })
                 status, _, content = self.request(
@@ -953,6 +1208,7 @@ class LocalStudioRoutesTests(unittest.TestCase):
                 )
                 self.assertNotIn("--burn-captions", command)
                 self.assertIn("--no-caption-highlight", command)
+                self.assertIn("--no-cache", command)
                 job_id = json.loads(content)["id"]
                 with studio_server.JOBS_LOCK:
                     studio_server.JOBS.pop(job_id, None)

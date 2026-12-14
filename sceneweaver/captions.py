@@ -85,7 +85,7 @@ class SubtitleWriter:
         vertical: bool = False,
         caption_style: str = "clean",
         highlight_active_word: bool = True,
-    ) -> Path:
+    ) -> Path | None:
         stage_started = time.monotonic()
         try:
             with wave.open(str(voice_track), "rb") as audio:
@@ -96,7 +96,14 @@ class SubtitleWriter:
             "whisper", 0, audio_duration or None, phase="started",
             started_at=stage_started,
         )
-        from faster_whisper import WhisperModel
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError as error:
+            return self._disable_captions(
+                "faster-whisper is not installed",
+                stage_started,
+                error,
+            )
         use_cuda = device == "cuda"
         if device == "auto":
             try:
@@ -104,44 +111,87 @@ class SubtitleWriter:
                 use_cuda = torch.cuda.is_available()
             except ImportError:
                 use_cuda = False
-        model = WhisperModel(
-            self.model_name,
-            device="cuda" if use_cuda else "cpu",
-            compute_type="float16" if use_cuda else "int8",
-        )
+            except Exception as error:
+                print(
+                    f"[captions] CUDA device check failed ({error}); "
+                    "using CPU Whisper.",
+                    file=os.sys.stderr,
+                )
+                use_cuda = False
         transcribe_options = {"word_timestamps": True}
         if language is not None:
             transcribe_options["language"] = language
-        segments, _ = model.transcribe(str(voice_track), **transcribe_options)
-        timed_words = []
-        segment_count = 0
-        last_progress_at = stage_started
-        for segment in segments:
-            segment_count += 1
-            for word in getattr(segment, "words", None) or []:
-                text = re.sub(r"\s+", " ", word.word).strip()
-                if text and word.start is not None and word.end is not None:
-                    start, end = float(word.start), float(word.end)
-                    if math.isfinite(start) and math.isfinite(end) and end >= start:
-                        timed_words.append((start, end, text))
-            segment_end = getattr(segment, "end", None)
-            if segment_end is not None and audio_duration:
-                current = min(audio_duration, max(0.0, float(segment_end)))
-                total = audio_duration
-            else:
-                current = segment_count
-                total = None
-            report_progress(
-                "whisper", current, total, phase="segment",
-                started_at=stage_started, segments=segment_count, unit="s",
-                segment_seconds=round(time.monotonic() - last_progress_at, 2),
+        def transcribe_words(model_device: str):
+            model = WhisperModel(
+                self.model_name,
+                device=model_device,
+                compute_type="float16" if model_device == "cuda" else "int8",
             )
-            last_progress_at = time.monotonic()
+            segments, _ = model.transcribe(
+                str(voice_track), **transcribe_options)
+            words = []
+            count = 0
+            last_progress_at = stage_started
+            for segment in segments:
+                count += 1
+                for word in getattr(segment, "words", None) or []:
+                    text = re.sub(r"\s+", " ", word.word).strip()
+                    if text and word.start is not None and word.end is not None:
+                        start, end = float(word.start), float(word.end)
+                        if math.isfinite(start) and math.isfinite(end) and end >= start:
+                            words.append((start, end, text))
+                segment_end = getattr(segment, "end", None)
+                if segment_end is not None and audio_duration:
+                    current = min(audio_duration, max(0.0, float(segment_end)))
+                    total = audio_duration
+                else:
+                    current = count
+                    total = None
+                report_progress(
+                    "whisper", current, total, phase="segment",
+                    started_at=stage_started, segments=count, unit="s",
+                    segment_seconds=round(
+                        time.monotonic() - last_progress_at, 2),
+                )
+                last_progress_at = time.monotonic()
+            return words
+
+        try:
+            timed_words = transcribe_words("cuda" if use_cuda else "cpu")
+        except Exception as error:
+            if use_cuda:
+                print(
+                    f"[captions] CUDA Whisper unavailable ({error}); "
+                    "retrying on CPU.",
+                    file=os.sys.stderr,
+                )
+                try:
+                    timed_words = transcribe_words("cpu")
+                except Exception as cpu_error:
+                    return self._disable_captions(
+                        "CPU Whisper transcription also failed",
+                        stage_started,
+                        cpu_error,
+                    )
+            else:
+                return self._disable_captions(
+                    "CPU Whisper transcription failed",
+                    stage_started,
+                    error,
+                )
         if not timed_words:
-            raise RuntimeError("Whisper did not return any timed words for this audio.")
+            return self._disable_captions(
+                "Whisper did not return any timed words for this audio",
+                stage_started,
+                RuntimeError("No word timestamps"),
+            )
         timed_words = _clean_timed_words(timed_words)
         if not timed_words:
-            raise RuntimeError("Whisper returned only manuscript markup, not spoken words.")
+            return self._disable_captions(
+                "Whisper returned only manuscript markup, not spoken words",
+                stage_started,
+                RuntimeError("No usable timed words"),
+            )
         groups = _caption_groups(timed_words, vertical, caption_style)
         lines = []
         for number, group in enumerate(groups, 1):
@@ -165,6 +215,20 @@ class SubtitleWriter:
             words=len(timed_words), audio_seconds=audio_duration,
         )
         return target
+
+    def _disable_captions(
+        self,
+        reason: str,
+        started_at: float,
+        error: Exception,
+    ) -> None:
+        message = f"{reason}: {error}"
+        print(f"[captions] Warning: {message}. Captions disabled.", file=os.sys.stderr)
+        report_progress(
+            "whisper", 1, 1, phase="disabled", started_at=started_at,
+            warning=message,
+        )
+        return None
 
 
 def _clean_timed_words(

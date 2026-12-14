@@ -6,6 +6,10 @@
 - Internet access for the first optional Kokoro/Whisper model downloads.
 - About 1 GB of free storage for speech models; more for generated videos.
 - A GPU is optional. CPU synthesis and transcription are supported.
+- For roughly 8 GB RAM or integrated-GPU laptops, use `tiny`/`base` Whisper,
+  local/stock visuals, and remote image inference instead of heavy local video
+  diffusion. Missing CUDA libraries or GPU/VRAM errors fall back to CPU Whisper
+  and can disable captions safely if CPU transcription is unavailable.
 
 FFmpeg is supplied through `imageio-ffmpeg`; a system FFmpeg on `PATH` is also
 supported.

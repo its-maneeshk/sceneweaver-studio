@@ -191,9 +191,12 @@ def _cloud_image(cue: str, cache: Path, provider: str,
         try:
             return _download(url, asset)
         except (OSError, ValueError, TimeoutError) as error:
+            status = getattr(error, "code", None)
+            status_detail = f" (HTTP {status})" if status else ""
             raise VisualProviderError(
-                "Pollinations.ai could not generate this scene image. "
-                "Check the internet connection or choose Simple visuals / stock."
+                "Pollinations.ai could not generate this scene image"
+                f"{status_detail}. The provider may be temporarily unavailable; "
+                "retry later or choose Simple visuals, stock, or local visuals."
             ) from error
 
     if provider == "huggingface":

@@ -331,7 +331,7 @@
             <h1>Your ideas, shaped into a story worth watching.</h1>
             <p>SceneWeaver transforms a plain-language manuscript into a narrated, captioned MP4.
               Direct each scene, choose how visuals are sourced, and keep the production pipeline
-              on your machine—or use external cloud tools where they make sense.</p>
+              on your machine or use external cloud tools where they make sense.</p>
             <div class="hero-actions">
               <button class="primary" id="go-studio">Create a Video <span aria-hidden="true">→</span></button>
               <button class="secondary" id="explore-project">Explore the Project</button>
@@ -364,13 +364,17 @@
               <span class="status-badge" id="hardware-badge">Checking</span>
             </div>
             <div class="metrics">
-              <div class="metric"><small>CPU threads</small><strong id="cpu-metric">—</strong></div>
-              <div class="metric"><small>System RAM</small><strong id="ram-metric">—</strong></div>
-              <div class="metric"><small>Free disk</small><strong id="disk-metric">—</strong></div>
-              <div class="metric"><small>GPU / VRAM</small><strong id="gpu-metric">—</strong></div>
-              <div class="metric"><small>Power</small><strong id="battery-metric">—</strong></div>
+              <div class="metric"><small>CPU threads</small><strong id="cpu-metric">-</strong></div>
+              <div class="metric"><small>System RAM</small><strong id="ram-metric">-</strong></div>
+              <div class="metric"><small>Free disk</small><strong id="disk-metric">-</strong></div>
+              <div class="metric"><small>GPU / VRAM</small><strong id="gpu-metric">-</strong></div>
+              <div class="metric"><small>Power</small><strong id="battery-metric">-</strong></div>
             </div>
             <p class="note" id="hardware-impact">Running a local hardware assessment…</p>
+            <div class="cloud-notice" id="recommended-workflow">
+              <strong>Recommended constrained workflow: tiny/base captions + local or stock visuals.</strong>
+              <p id="low-disk-hint">Keep generated media and model caches on a drive with at least 20 GB free. Use Settings to inspect cache size and clean it safely.</p>
+            </div>
             <div class="cloud-notice">
               <strong>For high-quality AI explainer clips on constrained hardware, offload to a cloud GPU.</strong>
               <p>Google Colab is the recommended starting point for Wan 2.1 or LTX-Video instead of running these heavy models locally. Free GPU access and quotas are not guaranteed. This studio assembles video locally; it does not dispatch Colab jobs. Use local mode for narration, editing, stock, and lightweight animation.</p>
@@ -525,6 +529,7 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
             <label><input id="burn" type="checkbox"> Burn into MP4 (off by default)</label>
             <label><input id="caption-highlight" type="checkbox" checked> Highlight spoken word</label>
             <label><input id="cuda" type="checkbox"> Use CUDA</label>
+            <label><input id="no-cache" type="checkbox"> Regenerate narration (--no-cache)</label>
           </div>
           <p class="note">SRT stays plain and phrase-timed; ASS carries word highlighting. Captions only appear in the MP4 when “Burn into MP4” is selected.</p>
         </div>
@@ -543,6 +548,10 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
         <summary>Finished files <span id="file-count">0 files</span></summary>
         <div class="dock-content">
           <div class="file-list" id="files"><span class="file-empty">Render a project to see downloads.</span></div>
+          <div class="hero-actions" style="margin-top:10px" id="finished-actions" hidden>
+            <button class="primary" id="open-projects">Open Projects</button>
+            <button class="secondary" id="render-another">Render another</button>
+          </div>
         </div>
       </details>
     </section>
@@ -594,11 +603,12 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
             <option value="bf_emma">bf_emma · English</option><option value="bm_george">bm_george · English</option>
             <option value="hf_alpha">hf_alpha · Hindi</option><option value="hf_beta">hf_beta · Hindi</option>
             <option value="hm_omega">hm_omega · Hindi</option><option value="hm_psi">hm_psi · Hindi</option></select>
-          <label for="settings-pace">Narration pace</label>
+          <label for="settings-pace">Narration pace <span id="settings-pace-value">1.00×</span></label>
           <input id="settings-pace" type="range" min="0.75" max="1.25" value="1" step="0.05">
           <label for="settings-whisper">Whisper caption model</label>
           <select id="settings-whisper"><option>tiny</option><option selected>base</option>
             <option>small</option><option>medium</option><option>large-v3</option></select>
+          <p class="note">tiny is fastest for low-RAM/CPU sessions; base is a practical default. small, medium, and large-v3 need more RAM and VRAM.</p>
           <label for="settings-caption-style">Default caption style</label>
           <select id="settings-caption-style">
             <option value="clean">Clean · recommended</option>
@@ -607,7 +617,7 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
           <div class="check-grid"><label><input id="settings-vertical" type="checkbox"> Default to 9:16</label>
             <label><input id="settings-captions" type="checkbox" checked> Create SRT captions by default</label>
             <label><input id="settings-caption-highlight" type="checkbox" checked> Highlight spoken word in ASS / video</label></div>
-          <div class="settings-actions"><button class="primary" id="save-settings">Save preferences</button><span class="settings-status" id="settings-status"></span></div>
+          <div class="settings-actions"><button class="primary" id="save-settings">Save preferences</button><button class="secondary" id="reset-settings">Reset defaults</button><span class="settings-status" id="settings-status"></span></div>
         </section>
         <section class="card settings-card">
           <h2>Environment &amp; storage</h2><p class="hint">Read-only local server configuration. Secret values are intentionally never returned.</p>
@@ -616,6 +626,10 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
             <p class="group-title">Storage locations</p>
             <p class="note">Output: <code id="output-path">Loading…</code></p>
             <p class="note">Cache: <code id="cache-path">Loading…</code></p>
+            <p class="note">Cache size: <strong id="cache-size">Loading…</strong> · Output size: <strong id="output-size">Loading…</strong></p>
+            <button class="secondary" id="clean-cache">Clean cache only</button>
+            <button class="danger" id="clean-old-output" style="margin-left:6px">Clean productions older than 30 days</button>
+            <p class="note" id="storage-status"></p>
           </div>
           <p class="note">Configure optional provider keys in the shell environment before starting the studio. See <a class="text-link" href="/docs/INSTALL.md" target="_blank" rel="noreferrer">installation and API-key setup</a>.</p>
           <button class="secondary" id="theme-toggle" style="margin-top:16px">Toggle dark / light theme</button>
@@ -654,7 +668,7 @@ git push origin feature/your-improvement</div>
             The manuscript parser feeds the CLI; the CLI delegates to speech, media, captions, and film modules.
             The studio wraps this pipeline and reads completed outputs from productions/.</p>
           <h2 style="margin-top:18px">Roadmap themes</h2>
-          <p class="note">Planned areas—not yet available here: richer draft metadata, resumable cloud artifact transfer,
+          <p class="note">Planned areas not yet available here: richer draft metadata, resumable cloud artifact transfer,
             provider adapter contracts, and additional render targets. Follow repository issues for current priorities.</p>
         </div>
         <aside class="card" style="padding:18px">
@@ -701,6 +715,8 @@ document.querySelectorAll(".tab").forEach(button=>{
 });
 function openStudio(){document.querySelector('.tab[data-tab="studio"]').click()}
 $("go-studio").addEventListener("click",openStudio);
+$("open-projects").addEventListener("click",()=>document.querySelector('.tab[data-tab="projects"]').click());
+$("render-another").addEventListener("click",()=>{openStudio();window.scrollTo({top:0,behavior:"smooth"});});
 $("explore-project").addEventListener("click",()=>document.querySelector('.tab[data-tab="repo"]').click());
 $("explore-project-2").addEventListener("click",()=>document.querySelector('.tab[data-tab="repo"]').click());
 $("new-project").addEventListener("click",openStudio);
@@ -754,6 +770,9 @@ fetch("/api/system").then(r=>r.json()).then(status=>{
     (status.classification.includes("Weak")?" weak":
      status.classification.includes("Moderate")?" moderate":"");
   $("hardware-impact").textContent=status.impact;
+  $("low-disk-hint").textContent=status.low_disk?
+    `Low disk mode: ${status.disk_gb} GB free. Use tiny/base Whisper, local/stock visuals, and clean cache after rendering.`:
+    `${status.disk_gb} GB free. Normal cache and MP4 storage should remain manageable; keep 20 GB available.`;
 }).catch(()=>{
   $("hardware-badge").textContent="Unknown";
   $("hardware-impact").textContent="Hardware details could not be inspected. Review system load before local rendering.";
@@ -762,7 +781,11 @@ fetch("/api/system").then(r=>r.json()).then(status=>{
 $("pace").addEventListener("input",()=>{$("pace-value").textContent=Number($("pace").value).toFixed(2)+"×"});
 $("pitch").addEventListener("input",()=>{$("pitch-value").textContent=$("pitch").value+" semitones"});
 $("music-volume").addEventListener("input",()=>{$("volume-value").textContent=Number($("music-volume").value).toFixed(2)});
-$("settings-pace").addEventListener("input",()=>{$("settings-pace").title=Number($("settings-pace").value).toFixed(2)+"×"});
+$("settings-pace").addEventListener("input",()=>{
+  const pace=Number($("settings-pace").value).toFixed(2)+"×";
+  $("settings-pace").title=pace;
+  $("settings-pace-value").textContent=pace;
+});
 $("import-script").addEventListener("click",()=>$("script-file").click());
 $("script-file").addEventListener("change",async event=>{
   const file=event.target.files&&event.target.files[0];
@@ -894,10 +917,33 @@ function renderProjects(projects){
     const providers=Object.entries(project.providers||{}).map(([name,count])=>`${name} ${count}`).join(" · ");
     meta.textContent=`${project.status==="complete"?"Rendered":"Draft folder"} · ${date} · ${sceneCount} scenes${providers?` · ${providers}`:""}`;
     const links=document.createElement("div");links.className="project-files";
-    for(const file of project.files||[]){
+    const primaryVideoNames=new Set((project.videos||[]).map(file=>file.name));
+    const mp4=(project.files||[]).filter(file=>primaryVideoNames.has(file.name));
+    const secondary=(project.files||[]).filter(file=>!primaryVideoNames.has(file.name));
+    for(const file of mp4){
       const link=document.createElement("a");link.className="file-link";link.href=file.url;
       link.textContent=`Download ${file.name}`;link.download=file.name;links.appendChild(link);
     }
+    if(secondary.length){
+      const details=document.createElement("details");
+      const summary=document.createElement("summary");
+      summary.textContent=`Debug / captions / manifests (${secondary.length})`;
+      details.appendChild(summary);
+      for(const file of secondary){
+        const link=document.createElement("a");link.className="file-link";link.href=file.url;
+        link.textContent=`Download ${file.name}`;link.download=file.name;details.appendChild(link);
+      }
+      links.appendChild(details);
+    }
+    const reuse=document.createElement("button");
+    reuse.className="secondary";reuse.textContent="Reuse script";
+    reuse.addEventListener("click",()=>{
+      $("script").value=project.reusable_script||`TITLE: ${project.title}`;
+      $("script").dispatchEvent(new Event("input"));
+      openStudio();
+      $("status-detail").textContent="Project script loaded into Create Video.";
+    });
+    links.appendChild(reuse);
     if(project.status==="complete"){
       const remove=document.createElement("button");
       remove.className="danger";remove.textContent="Delete project";
@@ -943,6 +989,7 @@ function loadPreferences(){
   $("settings-provider").value=saved.provider||"none";
   $("settings-language").value=saved.language||"en";
   $("settings-pace").value=saved.pace||"1";
+  $("settings-pace-value").textContent=Number($("settings-pace").value).toFixed(2)+"×";
   $("settings-voice").value=saved.voice||"af_heart";
   $("settings-whisper").value=saved.whisper||"base";
   $("settings-caption-style").value=saved.caption_style||"clean";
@@ -978,17 +1025,53 @@ function savePreferences(){
   }catch(error){$("settings-status").textContent=`Could not save preferences: ${error.message}`}
 }
 $("save-settings").addEventListener("click",savePreferences);
+function resetPreferences(){
+  try{
+    localStorage.removeItem(PREFERENCES_KEY);
+    workflowProvider=null;
+    loadPreferences();
+    $("settings-status").textContent="Defaults restored.";
+  }catch(error){$("settings-status").textContent=`Could not reset preferences: ${error.message}`}
+}
+$("reset-settings").addEventListener("click",resetPreferences);
+async function cleanupStorage(target){
+  if(target==="old-productions"&&!window.confirm(
+    "Delete completed production folders older than 30 days? This keeps the cache and removes rendered project output folders."
+  ))return;
+  $("storage-status").textContent="Cleaning…";
+  try{
+    const response=await fetch("/api/storage/cleanup",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(target==="cache"?{target:"cache"}:{target:"old-productions",older_than_days:30})
+    });
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||"Cleanup failed");
+    if(target==="cache")$("storage-status").textContent=`Cleared ${(result.removed_bytes/1024**2).toFixed(1)} MB from the cache.`;
+    else $("storage-status").textContent=`Removed ${result.removed_projects.length} old project(s).`;
+    const configResponse=await fetch("/api/config");
+    showProviderConfig(await configResponse.json());
+  }catch(error){$("storage-status").textContent=`Cleanup failed: ${error.message}`}
+}
+$("clean-cache").addEventListener("click",()=>cleanupStorage("cache"));
+$("clean-old-output").addEventListener("click",()=>cleanupStorage("old-productions"));
 function showProviderConfig(config){
   const target=$("provider-status");target.replaceChildren();
   const names={pixabay:"Pixabay stock",pexels:"Pexels stock",huggingface:"Hugging Face inference"};
   for(const [key,label] of Object.entries(names)){
     const row=document.createElement("div"),name=document.createElement("span"),state=document.createElement("strong");
     name.textContent=label;
-    state.textContent=config.providers&&config.providers[key]?"Configured in server environment":"Not configured";
+    const envNames={pixabay:"PIXABAY_API_KEY",pexels:"PEXELS_API_KEY",huggingface:"HUGGINGFACE_API_KEY"};
+    state.textContent=config.providers&&config.providers[key]?
+      "Configured in server environment":
+      `Not configured · ${envNames[key]}`;
     row.append(name,state);target.appendChild(row);
   }
   $("output-path").textContent=config.storage&&config.storage.output||"Unavailable";
   $("cache-path").textContent=config.storage&&config.storage.cache||"Unavailable";
+  const formatSize=bytes=>bytes>=1024**3?`${(bytes/1024**3).toFixed(2)} GB`:
+    bytes>=1024**2?`${(bytes/1024**2).toFixed(1)} MB`:`${bytes||0} bytes`;
+  $("cache-size").textContent=formatSize(config.storage&&config.storage.cache_bytes);
+  $("output-size").textContent=formatSize(config.storage&&config.storage.output_bytes);
 }
 function updateProviderFields(){
   const provider=$("provider").value;
@@ -1023,6 +1106,7 @@ function options(){
   music_volume:Number($("music-volume").value),
   vertical:$("vertical").checked,
   captions:$("captions").checked,burn:$("burn").checked,
+  no_cache:$("no-cache").checked,
   device:$("cuda").checked?"cuda":"auto"};
   if(provider==="auto"||provider==="pixabay")
     settings.pixabay_key=$("pixabay-key").value.trim();
@@ -1051,7 +1135,7 @@ function visualNote(beat){
   const source=Number(beat.visual_duration)||0;
   if(!beat.local_visual)return "Provider or generated fallback";
   if(beat.visual_fit==="held")return "Still image held for the scene";
-  if(beat.visual_fit==="looped")return `Will loop ${source.toFixed(1)}s → ${expected.toFixed(1)}s (+${(expected-source).toFixed(1)}s)`;
+  if(beat.visual_fit==="looped")return `Short clip: slowing/stretching ${source.toFixed(1)}s → ${expected.toFixed(1)}s (+${(expected-source).toFixed(1)}s); no tight loop`;
   if(beat.visual_fit==="trimmed")return `Will trim ${source.toFixed(1)}s → ${expected.toFixed(1)}s (−${(source-expected).toFixed(1)}s)`;
   if(beat.visual_fit==="matched")return "Clip duration matches estimate";
   return "Clip will be fitted to narration";
@@ -1091,11 +1175,11 @@ function updateSceneProgress(progress){
   if(progress.stage==="footage"&&progress.visual_fit){
     const target=Number(progress.audio_seconds),source=Number(progress.visual_duration);
     const fit=progress.visual_fit;
-    let text=fit==="looped"?"Local clip will loop to fit":
-      fit==="trimmed"?"Local clip will trim to fit":
-      fit==="held"?"Still image held for voice":"Local clip fit";
+    let text=fit==="looped"?"Short clip: slow/stretch and extend frames":
+      fit==="trimmed"?"Clip will trim to fit":
+      fit==="held"?"Still image held for voice":"Clip fit";
     if(Number.isFinite(target)&&Number.isFinite(source)){
-      if(fit==="looped")text=`Actual fit: ${source.toFixed(1)}s → ${target.toFixed(1)}s (loop +${(target-source).toFixed(1)}s)`;
+      if(fit==="looped")text=`Actual fit: ${source.toFixed(1)}s → ${target.toFixed(1)}s (slow/stretch +${(target-source).toFixed(1)}s)`;
       if(fit==="trimmed")text=`Actual fit: ${source.toFixed(1)}s → ${target.toFixed(1)}s (trim ${(source-target).toFixed(1)}s)`;
     }
     if(progress.duration_source==="estimated")text+=" · based on WAV estimate";
@@ -1108,6 +1192,7 @@ function renderFiles(files){
   if(!files||!files.length){
     target.innerHTML='<span class="file-empty">No output files are available yet.</span>';
     $("file-count").textContent="0 files";
+    $("finished-actions").hidden=true;
     return;
   }
   for(const file of files){
@@ -1116,6 +1201,7 @@ function renderFiles(files){
     link.textContent=file.name;target.appendChild(link);
   }
   $("file-count").textContent=`${files.length} files`;
+  $("finished-actions").hidden=files.length===0;
 }
 function paintJob(job){
   lastJob=job;

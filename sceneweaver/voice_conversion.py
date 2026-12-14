@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 
@@ -33,11 +34,47 @@ class RVCConverter:
                 device = "cuda:0" if torch.cuda.is_available() else "cpu"
             except ImportError:
                 device = "cpu"
+            except Exception as error:
+                print(
+                    f"[RVC] CUDA device check failed ({error}); using CPU.",
+                    file=sys.stderr,
+                )
+                device = "cpu"
         destination.parent.mkdir(parents=True, exist_ok=True)
-        converter = RVCInference(models_dir=str(self.models), device=device)
-        converter.load_model(model)
-        converter.set_params(f0method="rmvpe", f0up_key=int(pitch), index_rate=0.66)
-        converter.infer_file(str(source), str(destination))
+        try:
+            self._convert_with(
+                RVCInference, source, destination, model, pitch, device)
+        except Exception as error:
+            if not device.startswith("cuda"):
+                raise
+            print(
+                f"[RVC] CUDA conversion failed ({error}); retrying on CPU.",
+                file=sys.stderr,
+            )
+            destination.unlink(missing_ok=True)
+            try:
+                self._convert_with(
+                    RVCInference, source, destination, model, pitch, "cpu")
+            except Exception as cpu_error:
+                raise RuntimeError(
+                    "RVC conversion failed on CUDA and CPU fallback: "
+                    f"{cpu_error}"
+                ) from cpu_error
         if not destination.is_file() or destination.stat().st_size == 0:
             raise RuntimeError("RVC finished without producing a converted WAV.")
         return destination
+
+    def _convert_with(
+        self,
+        inference_class,
+        source: Path,
+        destination: Path,
+        model: str,
+        pitch: int,
+        device: str,
+    ) -> None:
+        converter = inference_class(models_dir=str(self.models), device=device)
+        converter.load_model(model)
+        converter.set_params(
+            f0method="rmvpe", f0up_key=int(pitch), index_rate=0.66)
+        converter.infer_file(str(source), str(destination))

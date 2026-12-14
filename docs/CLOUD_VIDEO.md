@@ -76,9 +76,16 @@ in your preferred workflow if they do not fit.
    folder** to the extracted folder path. Local files map to manuscript beats
    in natural filename order and take priority over other providers.
 4. Preview the storyboard, choose the local fallback for any missing cloud
-   clip, and render. SceneWeaver loops clips that are shorter than the voiced
-   scene or trims clips that are longer. Narration, captions, music, manifests,
+   clip, and render. SceneWeaver slows and stretch-extends clips that are shorter
+   than the voiced scene instead of tight looping, and trims clips that are longer.
+   Narration, captions, music, manifests,
    cache files, and final MP4 assembly remain local.
+
+The notebook saves each completed clip incrementally and skips existing
+scene-*.mp4 files on rerun. Mount Drive and set `OUTPUT_DIR` to a
+`MyDrive/sceneweaver-cloud-clips` folder before generation if you need work to
+survive Colab resets. Free-tier disconnects, session limits, and quotas may
+interrupt generation; completed clips remain available for download.
 
 If Colab generation fails or produces only some clips, leave missing scene
 files out of the folder; the chosen stock/image/animated fallback continues to

@@ -9,9 +9,10 @@ import time
 from pathlib import Path
 
 from .core import interpret_manuscript, project_name, write_overview
-from .film import FilmBuilder
+from .film import FilmBuilder, safe_video_name
 from .captions import SubtitleWriter
 from .progress import report_progress
+from .media import VisualProviderError
 from .speech import (
     DEFAULT_KOKORO_VOICES,
     KOKORO_VOICES,
@@ -175,24 +176,48 @@ def main(argv: list[str] | None = None) -> int:
             caption_style=args.caption_style,
             highlight_active_word=not args.no_caption_highlight,
         )
+        if subtitle_path is None:
+            print(
+                "[captions] Continuing without subtitles or burned captions.",
+                flush=True,
+            )
+    if subtitle_path is None:
+        stale_captions = (
+            destination / "captions" / f"{narration.stem}.srt",
+            destination / "captions" / f"{narration.stem}.ass",
+            destination / f"{safe_video_name(plan.title)}.srt",
+            destination / f"{safe_video_name(plan.title)}.ass",
+        )
+        for stale_caption in stale_captions:
+            try:
+                stale_caption.unlink(missing_ok=True)
+            except OSError as error:
+                print(
+                    f"[captions] Could not remove stale {stale_caption.name}: "
+                    f"{error}",
+                    file=sys.stderr,
+                )
     print("[render] Building the scene timeline and MP4.", flush=True)
-    film = builder.build(
-        plan,
-        destination,
-        cache,
-        voice=voice,
-        pace=args.pace,
-        vertical=args.vertical,
-        provider=args.provider,
-        voice_track=narration,
-        scene_durations=scene_durations,
-        visuals_dir=args.visuals_dir,
-        music=args.music,
-        music_volume=args.music_volume,
-        subtitles=subtitle_path,
-        burn_subtitles=args.burn_captions,
-        caption_style=args.caption_style,
-    )
+    try:
+        film = builder.build(
+            plan,
+            destination,
+            cache,
+            voice=voice,
+            pace=args.pace,
+            vertical=args.vertical,
+            provider=args.provider,
+            voice_track=narration,
+            scene_durations=scene_durations,
+            visuals_dir=args.visuals_dir,
+            music=args.music,
+            music_volume=args.music_volume,
+            subtitles=subtitle_path,
+            burn_subtitles=args.burn_captions and subtitle_path is not None,
+            caption_style=args.caption_style,
+        )
+    except VisualProviderError as error:
+        raise SystemExit(str(error)) from None
     print(f"Production: {film}")
     return 0
 

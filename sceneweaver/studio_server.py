@@ -137,10 +137,20 @@ def hardware_status() -> dict:
         classification = "Moderate / Slower"
         impact = "Local renders may take longer; use stock or animated fallback for shorter clips."
     else:
-        classification = "Weak — May Slow & Heat Up"
+        classification = "Weak - May Slow & Heat Up"
         impact = "Local generation may slow the machine and heat the CPU/GPU. Cloud or lighter modes are recommended."
     if on_battery is True:
         impact += " The device appears to be running on battery."
+    disk_hint = ""
+    if disk_gb < 10:
+        disk_hint = " Low disk: clean cache or old productions before rendering."
+    elif disk_gb < 20:
+        disk_hint = " Keep at least 10–20 GB free for model assets and MP4 exports."
+    if ram_gb and ram_gb <= 8:
+        impact += " Low-RAM setup: use tiny/base Whisper and local, stock, or remote image inference; avoid heavy local video diffusion."
+    if vram_gb and vram_gb == 0:
+        impact += " No usable NVIDIA VRAM detected; CPU mode is recommended."
+    impact += disk_hint
     return {
         "classification": classification,
         "cpu_threads": cpu_threads,
@@ -150,7 +160,79 @@ def hardware_status() -> dict:
         "vram_gb": round(vram_gb, 1),
         "on_battery": on_battery,
         "impact": impact,
+        "low_ram": bool(ram_gb and ram_gb <= 8),
+        "low_disk": disk_gb < 20,
+        "cpu_only": not bool(vram_gb),
     }
+
+
+def directory_size(directory: Path) -> int:
+    if not directory.is_dir():
+        return 0
+    total = 0
+    for path in directory.rglob("*"):
+        if path.is_file():
+            total += path.stat().st_size
+    return total
+
+
+def cleanup_cache(cache: Path) -> int:
+    """Delete cache contents while preserving the cache directory itself."""
+    if cache.is_symlink():
+        raise ValueError("Cache cleanup will not follow a symbolic-link folder.")
+    cache = cache.absolute()
+    if not cache.is_dir():
+        return 0
+    removed = 0
+    failures = []
+    for child in list(cache.iterdir()):
+        try:
+            if child.is_symlink() or child.is_file():
+                size = child.lstat().st_size
+                child.unlink()
+                removed += size
+            elif child.is_dir():
+                size = directory_size(child)
+                shutil.rmtree(child)
+                removed += size
+        except OSError:
+            failures.append(str(child))
+    if failures:
+        raise OSError(
+            "Could not remove all cache items: " + ", ".join(failures[:5])
+        )
+    return removed
+
+
+def cleanup_old_projects(output: Path, older_than_days: int = 30) -> list[str]:
+    if output.is_symlink():
+        raise ValueError("Output cleanup will not follow a symbolic-link folder.")
+    output = output.absolute()
+    cutoff = time.time() - max(1, older_than_days) * 24 * 60 * 60
+    removed = []
+    failures = []
+    if not output.is_dir():
+        return removed
+    for project in list(output.iterdir()):
+        if not project.is_dir() or project.is_symlink():
+            continue
+        try:
+            rendered = [
+                path for path in project.iterdir()
+                if path.is_file() and path.suffix.casefold() == ".mp4"
+                and path.name.casefold() != "picture-track.mp4"
+            ]
+            if rendered and max(path.stat().st_mtime for path in rendered) < cutoff:
+                shutil.rmtree(project)
+                removed.append(project.name)
+        except OSError:
+            failures.append(str(project))
+    if failures:
+        raise OSError(
+            "Could not remove all old production folders: "
+            + ", ".join(failures[:5])
+        )
+    return removed
 
 
 class StudioHandler(BaseHTTPRequestHandler):
@@ -212,6 +294,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "scene_count": len(manifest),
                 "manifest_error": manifest_error,
                 "providers": providers,
+                "reusable_script": "\n\n".join([
+                    f"TITLE: {directory.name}",
+                    *[
+                        (
+                            f"[SHOT: {entry.get('direction', 'scene visual')}]\n"
+                            f"{entry.get('words', '')}".strip()
+                        )
+                        for entry in manifest
+                        if isinstance(entry, dict)
+                    ],
+                ]),
                 "videos": [
                     {
                         "name": video.name,
@@ -441,6 +534,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         if route == "/api/config":
             models = sorted(
                 path.stem for path in (ROOT / "rvc_models").glob("*.pth"))
+            cache = (ROOT / ".sceneweaver-cache").resolve()
+            output = (ROOT / "productions").resolve()
             return self._json(200, {
                 "rvc_models": models,
                 "providers": {
@@ -449,8 +544,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "huggingface": bool(os.environ.get("HUGGINGFACE_API_KEY", "").strip()),
                 },
                 "storage": {
-                    "output": str(ROOT / "productions"),
-                    "cache": str(ROOT / ".sceneweaver-cache"),
+                    "output": str(output),
+                    "cache": str(cache),
+                    "cache_bytes": directory_size(cache),
+                    "output_bytes": directory_size(output),
                 },
             })
         if route == "/api/system":
@@ -466,6 +563,34 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.cancel_job(parts[2])
         try:
             data = self._body()
+            if route == "/api/storage/cleanup":
+                target = data.get("target", "cache")
+                if target == "cache":
+                    with JOBS_LOCK:
+                        if any(job["status"] == "running" for job in JOBS.values()):
+                            return self._json(409, {
+                                "error": "Storage cleanup is unavailable while a render is running."
+                            })
+                        removed = cleanup_cache(ROOT / ".sceneweaver-cache")
+                    return self._json(200, {
+                        "removed_bytes": removed,
+                        "target": "cache",
+                    })
+                if target == "old-productions":
+                    days = data.get("older_than_days", 30)
+                    if not isinstance(days, int) or days < 1:
+                        raise ValueError("Old-production cleanup requires a positive age.")
+                    with JOBS_LOCK:
+                        if any(job["status"] == "running" for job in JOBS.values()):
+                            return self._json(409, {
+                                "error": "Storage cleanup is unavailable while a render is running."
+                            })
+                        removed = cleanup_old_projects(ROOT / "productions", days)
+                    return self._json(200, {
+                        "removed_projects": removed,
+                        "target": "old-productions",
+                    })
+                raise ValueError("Choose cache or old-productions cleanup.")
             text = data.get("script")
             if not isinstance(text, str) or not text.strip():
                 raise ValueError("Enter a manuscript before continuing.")
@@ -594,9 +719,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         beats = []
         total_words = 0
         for index, beat in enumerate(plan.beats):
-            words = len(re.findall(r"\b[\w'-]+\b", re.sub(
-                r"\[PAUSE\]", " ", beat.words, flags=re.I)))
-            estimated_duration = words * 60 / (150 * pace)
+            speech = re.sub(r"\[PAUSE\]", " ", beat.words, flags=re.I)
+            words = len(re.findall(r"\b[\w'-]+\b", speech))
+            pause_count = len(re.findall(r"\[PAUSE\]", beat.words, flags=re.I))
+            estimated_duration = (
+                words * 60 / (150 * pace) + pause_count * 0.42
+            )
             local = visuals[index] if index < len(visuals) else None
             source_duration = visual_duration(local) if local else None
             fit_mode = (
@@ -748,6 +876,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             command.append("--no-captions")
         if data.get("burn"):
             command.append("--burn-captions")
+        if data.get("no_cache"):
+            command.append("--no-cache")
 
         with JOBS_LOCK:
             if any(job["status"] == "running" for job in JOBS.values()):

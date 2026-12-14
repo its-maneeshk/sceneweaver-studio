@@ -65,6 +65,10 @@ selects a smaller, denser preset; `clean` is the default.
 `--no-captions` skips transcription; `--burn-captions` burns the styled ASS
 into the MP4 and also retains sidecar subtitle files. Burning is off by
 default. Leave it off to keep subtitles as separate SRT/ASS files.
+If CUDA is unavailable, missing libraries such as `libcublas.so.12`, or a GPU
+error occurs, Whisper retries on CPU; RVC also retries on CPU when CUDA
+conversion fails. If CPU Whisper cannot complete, the render continues without
+captions and logs a warning.
 The stock `auto` mode tries Pixabay before Pexels. If a stock key is missing
 or no clip matches, Simple visuals (animated generated scenery) is used instead.
 Pollinations and Hugging Face return generated images, which are kept in the
@@ -105,10 +109,13 @@ The studio's local media folder field and CLI `--visuals-dir` accept a folder
 containing one image or video per scene. Files are assigned in natural filename
 order (`scene-1.png`, `scene-2.mp4`, etc.); local files take priority and
 unmatched scenes continue using the selected stock/generated fallback.
-Still images are held for their scene's voiced duration. Short videos loop;
-long videos are trimmed. The storyboard preview estimates voice duration from
-word count and flags expected looping or trimming; actual synthesized
-per-scene durations are used during rendering.
+Still images are held for their scene's voiced duration. Short videos are
+slowed/stretch-extended with clean frame cloning so they fill
+the scene instead of repeating tightly; long videos are trimmed. The storyboard
+preview estimates voice duration from word count and pause markers and flags
+expected stretching or trimming; actual synthesized per-scene durations are used
+during rendering. The media manifest records source duration, voice duration,
+and fit mode.
 For cloud-generated text-to-video clips, the
 [Wan/LTX Colab guide](CLOUD_VIDEO.md) describes the manual process: generate
 one numbered clip per `[SHOT: ...]`, download the clips, then point

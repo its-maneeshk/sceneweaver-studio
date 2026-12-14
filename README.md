@@ -75,6 +75,20 @@ optionally enable music ducking or Whisper captions. Render to
 `productions/<project>/<project>.mp4`; the cache and scene manifests remain under
 `.sceneweaver-cache` and `productions/<project>/scenes`.
 
+Local clips are timed to measured or estimated narration duration. Short clips
+are motion-slowed and cleanly extended with cloned frames instead of tight
+repetition; storyboard cards show clip, narration, and fit timing. On low-RAM
+or CPU-only machines, use the `tiny` or `base` Whisper model, local/stock/remote
+image visuals, and avoid heavy local diffusion. If CUDA reports missing libraries
+such as `libcublas.so.12`, CUDA/VRAM errors, or a CPU-only runtime, Whisper
+retries on CPU or safely disables captions while the MP4 continues rendering.
+
+Use **Settings → Clean cache only** to remove `.sceneweaver-cache`, or remove
+completed productions older than 30 days with the confirmation-protected
+output cleanup action. `--no-cache` regenerates narration for predictable
+re-renders; project cache keys also invalidate scene renders for changed timing
+and local visual files.
+
 To make AI-generated scene clips in Colab, follow the
 [cloud video guide](docs/CLOUD_VIDEO.md), then set **Local media folder** to the
 downloaded clips directory. Missing clips continue to use the selected local,
