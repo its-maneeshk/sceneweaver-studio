@@ -6,7 +6,9 @@
 - `sceneweaver/speech.py` creates and caches Kokoro narration WAVs.
 - `sceneweaver/media.py` searches stock/image providers and caches downloaded
   media assets.
-- `sceneweaver/captions.py` creates word-timed SRT subtitles with Whisper.
+- `sceneweaver/captions.py` groups Whisper word timings into short SRT/ASS
+  cues capped at six words, with clean/compact sizing and toggleable
+  word-synchronous ASS highlighting.
 - `sceneweaver/film.py` builds scenes, mixes music, and encodes the final MP4.
 - `sceneweaver/cli.py` exposes command-line production options.
 - `sceneweaver/studio_server.py` serves the loopback-only browser workspace.

@@ -13,6 +13,7 @@ import wave
 from pathlib import Path
 from typing import Sequence
 
+from .captions import caption_style_values
 from .core import ProductionPlan
 from .media import search_stock_cue
 from .progress import report_progress
@@ -121,6 +122,7 @@ class FilmBuilder:
         music_volume: float = 0.12,
         subtitles: Path | None = None,
         burn_subtitles: bool = False,
+        caption_style: str = "clean",
     ) -> Path:
         destination.mkdir(parents=True, exist_ok=True)
         cache.mkdir(parents=True, exist_ok=True)
@@ -340,10 +342,27 @@ class FilmBuilder:
                 .replace(":", r"\:")
                 .replace("'", r"\'")
             )
+            subtitle_filter = f"subtitles=filename='{subtitle_filter_path}'"
+            if burn_file.suffix.casefold() != ".ass":
+                style = caption_style_values(vertical, caption_style)
+                force_style = ",".join([
+                    "FontName=Arial",
+                    f"FontSize={style['font_size']}",
+                    "BorderStyle=1",
+                    f"Outline={style['outline']}",
+                    f"Shadow={style['shadow']}",
+                    f"OutlineColour={style['outline_color']}",
+                    f"BackColour={style['shadow_color']}",
+                    "Alignment=2",
+                    f"MarginL={style['margin_x']}",
+                    f"MarginR={style['margin_x']}",
+                    f"MarginV={style['margin_v']}",
+                    "WrapStyle=0",
+                ])
+                subtitle_filter += f":force_style='{force_style}'"
             command.extend([
                 "-vf",
-                "subtitles=filename='" + subtitle_filter_path +
-                "':force_style='FontName=Arial,FontSize=46,Outline=3,Shadow=1,Alignment=2,MarginV=70'",
+                subtitle_filter,
             ])
         command.append(str(output))
         mux_started = time.monotonic()

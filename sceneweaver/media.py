@@ -12,6 +12,10 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
+class VisualProviderError(RuntimeError):
+    """A selected image-generation provider failed to produce its visual."""
+
+
 def _request_json(url: str, headers: dict[str, str] | None = None) -> dict:
     from urllib.request import Request
 
@@ -186,8 +190,11 @@ def _cloud_image(cue: str, cache: Path, provider: str,
         )
         try:
             return _download(url, asset)
-        except (OSError, ValueError, TimeoutError):
-            return None
+        except (OSError, ValueError, TimeoutError) as error:
+            raise VisualProviderError(
+                "Pollinations.ai could not generate this scene image. "
+                "Check the internet connection or choose Simple visuals / stock."
+            ) from error
 
     if provider == "huggingface":
         token = os.environ.get("HUGGINGFACE_API_KEY", "").strip()
@@ -218,11 +225,19 @@ def _cloud_image(cue: str, cache: Path, provider: str,
             with urlopen(request, timeout=90) as response:
                 data = response.read()
             if not data:
-                return None
+                raise VisualProviderError(
+                    "Hugging Face returned an empty image. Check model access "
+                    "or choose Simple visuals / stock."
+                )
             asset.write_bytes(data)
             return asset
-        except (OSError, ValueError, TimeoutError):
-            return None
+        except VisualProviderError:
+            raise
+        except (OSError, ValueError, TimeoutError) as error:
+            raise VisualProviderError(
+                "Hugging Face image generation failed. Check the token, model "
+                "access, and internet connection, or choose Simple visuals / stock."
+            ) from error
     return None
 
 
@@ -235,6 +250,13 @@ def search_stock_cue(
         "huggingface",
     }:
         raise ValueError(f"Unknown stock provider: {provider}")
+    if provider in {"pollinations", "huggingface"}:
+        image = _cloud_image(direction, cache, provider, vertical)
+        if image is None:
+            raise VisualProviderError(
+                f"{provider} did not return an image. Choose Simple visuals or stock."
+            )
+        return image
     pixabay_search = lambda cue, root: _pixabay(cue, root, vertical)
     pexels_search = lambda cue, root: _pexels(cue, root, vertical)
     providers = {
@@ -243,10 +265,6 @@ def search_stock_cue(
         "auto": (pixabay_search, pexels_search),
         "none": (),
         "local": (),
-        "pollinations": (lambda cue, root: _cloud_image(
-            cue, root, "pollinations", vertical),),
-        "huggingface": (lambda cue, root: _cloud_image(
-            cue, root, "huggingface", vertical),),
     }[provider]
     errors = []
     for search in providers:

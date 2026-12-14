@@ -74,9 +74,11 @@ export PEXELS_API_KEY="your-key"
 export HUGGINGFACE_API_KEY="your-token"
 ```
 
-Without a key, SceneWeaver creates animated generated backgrounds.
-The browser studio never returns secret values; its Settings page reports only
-whether provider credentials are configured in the server environment.
+Keys can also be entered into the provider-specific password field in Create
+Video. The Studio sends a key only to its local loopback server for that render;
+it is not written to browser preferences or included in job status responses.
+Environment variables remain available for repeat CLI runs. Without stock
+credentials, auto/Pixabay/Pexels use Simple visuals (animated backgrounds).
 Pollinations.ai does not require a key but does send scene prompts to its service.
 
 ## Speech models
@@ -91,6 +93,13 @@ separate persistent folder. Whisper uses the standard Hugging Face cache and
 can be redirected with `HF_HOME`.
 
 ## Google Colab
+
+For high-quality text-to-video clips from `[SHOT: ...]` directions, use the
+separate [Wan 2.1 / LTX-Video Colab notebook and clip handoff guide](CLOUD_VIDEO.md).
+The notebook generates scene clips only; the Studio does not dispatch cloud
+jobs. Use Colab when local GPU/RAM is limited, remembering free GPU access and
+runtime quotas are not guaranteed. Local narration, captions, and final MP4
+assembly continue to run in SceneWeaver.
 
 Clone your hosted repository (replace the placeholder with your repository URL)
 or upload the project archive into a Colab runtime. Then install dependencies:

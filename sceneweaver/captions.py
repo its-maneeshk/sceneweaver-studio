@@ -12,6 +12,63 @@ from pathlib import Path
 from .progress import report_progress
 
 
+CAPTION_PRESETS = {
+    "clean": {
+        "landscape_font_size": 62,
+        "vertical_font_size": 76,
+        "landscape_margin_x": 120,
+        "vertical_margin_x": 88,
+        "landscape_margin_v": 120,
+        "vertical_margin_v": 260,
+        "outline": 1.3,
+        "shadow": 1.3,
+        "words_per_line": 5,
+        "max_words_per_chunk": 6,
+        "landscape_chars_per_line": 52,
+        "vertical_chars_per_line": 25,
+    },
+    "compact": {
+        "landscape_font_size": 58,
+        "vertical_font_size": 68,
+        "landscape_margin_x": 150,
+        "vertical_margin_x": 105,
+        "landscape_margin_v": 150,
+        "vertical_margin_v": 300,
+        "outline": 1.0,
+        "shadow": 1.0,
+        "words_per_line": 6,
+        "max_words_per_chunk": 6,
+        "landscape_chars_per_line": 56,
+        "vertical_chars_per_line": 26,
+    },
+}
+ASS_BASE_TEXT_COLOR = "&H00F8F5EE&"
+ASS_ACTIVE_WORD_COLOR = "&H0000D4FF&"
+ASS_OUTLINE_COLOR = "&H990B1017"
+ASS_SHADOW_COLOR = "&H7D111820"
+
+
+def caption_style_values(vertical: bool, preset: str = "clean") -> dict:
+    try:
+        values = CAPTION_PRESETS[preset]
+    except KeyError as error:
+        raise ValueError("Choose the clean or compact caption preset.") from error
+    orientation = "vertical" if vertical else "landscape"
+    return {
+        "play_res": (1080, 1920) if vertical else (1920, 1080),
+        "font_size": values[f"{orientation}_font_size"],
+        "margin_x": values[f"{orientation}_margin_x"],
+        "margin_v": values[f"{orientation}_margin_v"],
+        "outline": values["outline"],
+        "shadow": values["shadow"],
+        "outline_color": ASS_OUTLINE_COLOR,
+        "shadow_color": ASS_SHADOW_COLOR,
+        "words_per_line": values["words_per_line"],
+        "max_words_per_chunk": values["max_words_per_chunk"],
+        "chars_per_line": values[f"{orientation}_chars_per_line"],
+    }
+
+
 class SubtitleWriter:
     def __init__(self, model_name: str | None = None):
         self.model_name = (
@@ -19,8 +76,16 @@ class SubtitleWriter:
             or os.environ.get("WHISPER_SIZE", "base")
         )
 
-    def create(self, voice_track: Path, destination: Path,
-               device: str = "auto", language: str | None = None) -> Path:
+    def create(
+        self,
+        voice_track: Path,
+        destination: Path,
+        device: str = "auto",
+        language: str | None = None,
+        vertical: bool = False,
+        caption_style: str = "clean",
+        highlight_active_word: bool = True,
+    ) -> Path:
         stage_started = time.monotonic()
         try:
             with wave.open(str(voice_track), "rb") as audio:
@@ -48,7 +113,6 @@ class SubtitleWriter:
         if language is not None:
             transcribe_options["language"] = language
         segments, _ = model.transcribe(str(voice_track), **transcribe_options)
-        lines = []
         timed_words = []
         segment_count = 0
         last_progress_at = stage_started
@@ -75,14 +139,27 @@ class SubtitleWriter:
             last_progress_at = time.monotonic()
         if not timed_words:
             raise RuntimeError("Whisper did not return any timed words for this audio.")
-        for number, (start, end, text) in enumerate(timed_words, 1):
+        timed_words = _clean_timed_words(timed_words)
+        if not timed_words:
+            raise RuntimeError("Whisper returned only manuscript markup, not spoken words.")
+        groups = _caption_groups(timed_words, vertical, caption_style)
+        lines = []
+        for number, group in enumerate(groups, 1):
+            start, end = group[0][0], group[-1][1]
+            text = "\n".join(_caption_lines(group, vertical, caption_style))
             lines.append(
                 f"{number}\n{stamp(start)} --> {stamp(end)}\n{text}\n"
             )
         destination.mkdir(parents=True, exist_ok=True)
         target = destination / f"{voice_track.stem}.srt"
         target.write_text("\n".join(lines), encoding="utf-8")
-        write_karaoke_ass(timed_words, target.with_suffix(".ass"))
+        write_karaoke_ass(
+            timed_words,
+            target.with_suffix(".ass"),
+            vertical=vertical,
+            caption_style=caption_style,
+            highlight_active_word=highlight_active_word,
+        )
         report_progress(
             "whisper", 1, 1, phase="complete", started_at=stage_started,
             words=len(timed_words), audio_seconds=audio_duration,
@@ -90,44 +167,171 @@ class SubtitleWriter:
         return target
 
 
-def write_karaoke_ass(
-    words: list[tuple[float, float, str]], destination: Path,
-) -> Path:
+def _clean_timed_words(
+    words: list[tuple[float, float, str]],
+) -> list[tuple[float, float, str]]:
+    cleaned = []
+    inside_shot = False
+    for start, end, raw_text in words:
+        text = re.sub(r"\s+", " ", raw_text).strip()
+        if inside_shot:
+            closing = text.find("]")
+            if closing < 0:
+                continue
+            text = text[closing + 1:]
+            inside_shot = False
+        text = re.sub(r"\[PAUSE\]", " ", text, flags=re.IGNORECASE)
+        while True:
+            opening = re.search(r"\[(?:SHOT|VISUAL)\s*:", text, re.IGNORECASE)
+            if not opening:
+                break
+            closing = text.find("]", opening.end())
+            if closing < 0:
+                text = text[:opening.start()]
+                inside_shot = True
+                break
+            text = text[:opening.start()] + " " + text[closing + 1:]
+        text = re.sub(r"\s+", " ", text).strip()
+        if text:
+            cleaned.append((start, end, text))
+    return cleaned
+
+
+def _caption_lines(
+    words: list[tuple[float, float, str]],
+    vertical: bool,
+    caption_style: str,
+) -> list[str]:
+    return [
+        " ".join(word[2] for word in line)
+        for line in _caption_word_lines(words, vertical, caption_style)
+    ]
+
+
+def _caption_word_lines(
+    words: list[tuple[float, float, str]],
+    vertical: bool,
+    caption_style: str,
+) -> list[list[tuple[float, float, str]]]:
+    style = caption_style_values(vertical, caption_style)
+    lines = []
+    current = []
+    for word in words:
+        candidate = " ".join([item[2] for item in current + [word]])
+        if current and (
+            len(current) >= style["words_per_line"] or
+            len(candidate) > style["chars_per_line"]
+        ):
+            lines.append(current)
+            current = [word]
+        else:
+            current.append(word)
+    if current:
+        lines.append(current)
+    return lines
+
+
+def _caption_groups(
+    words: list[tuple[float, float, str]],
+    vertical: bool,
+    caption_style: str,
+) -> list[list[tuple[float, float, str]]]:
+    style = caption_style_values(vertical, caption_style)
+    max_words = style["max_words_per_chunk"]
     groups = []
     current = []
     for word in words:
-        current.append(word)
-        if len(current) >= 7 or re.search(r"[.!?][\"')\]]?$", word[2]):
+        sentence_ended = bool(
+            current and re.search(r"[.!?][\"')\]]?$", current[-1][2])
+        )
+        pause = bool(current and word[0] - current[-1][1] >= 0.65)
+        candidate = current + [word]
+        if current and (
+            sentence_ended or pause or len(candidate) > max_words or
+            len(_caption_lines(candidate, vertical, caption_style)) > 2
+        ):
             groups.append(current)
             current = []
+        current.append(word)
     if current:
         groups.append(current)
+    return groups
 
+
+def write_karaoke_ass(
+    words: list[tuple[float, float, str]],
+    destination: Path,
+    vertical: bool = False,
+    caption_style: str = "clean",
+    highlight_active_word: bool = True,
+) -> Path:
+    timed_words = _clean_timed_words(words)
+    groups = _caption_groups(timed_words, vertical, caption_style)
+    style = caption_style_values(vertical, caption_style)
+    width, height = style["play_res"]
     events = []
     for group in groups:
-        text = " ".join(
-            "{\\k" + str(max(1, round((end - start) * 100))) + "}" +
-            word.replace("\\", r"\\").replace("{", r"\{").replace("}", r"\}")
-            for start, end, word in group
-        )
-        events.append(
-            f"Dialogue: 0,{ass_stamp(group[0][0])},{ass_stamp(group[-1][1])},"
-            f"Default,,0,0,0,,{text}"
-        )
+        lines = _caption_word_lines(group, vertical, caption_style)
+        line_words = [
+            [_escape_ass_text(word[2]) for word in line]
+            for line in lines
+        ]
+        if not highlight_active_word:
+            text = r"\N".join(" ".join(line) for line in line_words)
+            events.append(
+                f"Dialogue: 0,{ass_stamp(group[0][0])},"
+                f"{ass_stamp(group[-1][1])},Default,,0,0,0,,{text}"
+            )
+            continue
+        for active_word, word in enumerate(group):
+            word_text = _escape_ass_text(word[2])
+            active_text = (
+                "{\\c" + ASS_ACTIVE_WORD_COLOR + "\\b1}" + word_text +
+                "{\\c" + ASS_BASE_TEXT_COLOR + "\\b0}"
+            )
+            text_parts = []
+            position = 0
+            for rendered_words in line_words:
+                words_in_line = []
+                for rendered_word in rendered_words:
+                    words_in_line.append(
+                        active_text if position == active_word else rendered_word
+                    )
+                    position += 1
+                text_parts.append(" ".join(words_in_line))
+            text = r"\N".join(text_parts)
+            start = word[0]
+            end = (
+                group[active_word + 1][0]
+                if active_word + 1 < len(group)
+                else word[1]
+            )
+            if end <= start:
+                end = max(word[1], start + 0.01)
+            events.append(
+                f"Dialogue: 0,{ass_stamp(start)},{ass_stamp(end)},"
+                f"Default,,0,0,0,,{text}"
+            )
     document = (
         "[Script Info]\n"
         "Title: SceneWeaver timed captions\n"
         "ScriptType: v4.00+\n"
-        "WrapStyle: 2\n"
+        "WrapStyle: 0\n"
         "ScaledBorderAndShadow: yes\n"
+        f"PlayResX: {width}\n"
+        f"PlayResY: {height}\n"
         "YCbCr Matrix: TV.709\n\n"
         "[V4+ Styles]\n"
         "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,"
         "OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,"
         "ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,"
         "MarginL,MarginR,MarginV,Encoding\n"
-        "Style: Default,Arial,54,&H00FFFFFF,&H0000D7FF,&H00101010,"
-        "&H80000000,-1,0,0,0,100,100,0,0,1,3,1,2,70,70,90,1\n\n"
+        f"Style: Default,Arial,{style['font_size']},"
+        f"{ASS_BASE_TEXT_COLOR},{ASS_BASE_TEXT_COLOR},"
+        f"{ASS_OUTLINE_COLOR},{ASS_SHADOW_COLOR},0,0,0,0,100,100,0,0,1,"
+        f"{style['outline']},{style['shadow']},2,"
+        f"{style['margin_x']},{style['margin_x']},"
+        f"{style['margin_v']},1\n\n"
         "[Events]\n"
         "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n"
         + "\n".join(events) + ("\n" if events else "")
@@ -135,6 +339,10 @@ def write_karaoke_ass(
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(document, encoding="utf-8")
     return destination
+
+
+def _escape_ass_text(text: str) -> str:
+    return text.replace("\\", r"\\").replace("{", r"\{").replace("}", r"\}")
 
 
 def ass_stamp(seconds: float) -> str:

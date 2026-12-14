@@ -8,6 +8,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -248,6 +249,14 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
+    def _stream_file(self, output: Path) -> None:
+        with output.open("rb") as stream:
+            try:
+                shutil.copyfileobj(stream, self.wfile)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.log_message("client disconnected while streaming %s", output.name)
+                return
+
     def _json(self, status: int, value: dict) -> None:
         self._send(status, json.dumps(value).encode("utf-8"),
                    "application/json; charset=utf-8")
@@ -267,6 +276,25 @@ class StudioHandler(BaseHTTPRequestHandler):
             raise ValueError("Request JSON must be an object.")
         return value
 
+    def _validate_local_request(self) -> bool:
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "")
+        expected_hosts = {
+            f"127.0.0.1:{self.server.server_port}",
+            f"localhost:{self.server.server_port}",
+            f"[::1]:{self.server.server_port}",
+        }
+        if origin:
+            parsed_origin = urlparse(origin)
+            if (parsed_origin.scheme != "http" or
+                    parsed_origin.netloc not in expected_hosts):
+                self._json(403, {"error": "Cross-origin requests are not allowed."})
+                return False
+        if host not in expected_hosts:
+            self._json(403, {"error": "Invalid local Host header."})
+            return False
+        return True
+
     def do_GET(self):
         route = urlparse(self.path).path
         if route == "/":
@@ -278,7 +306,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                               "image/svg+xml")
         if route.startswith("/docs/"):
             name = unquote(route.removeprefix("/docs/"))
-            if name not in {"INSTALL.md", "FEATURES.md", "DEVELOPING.md"}:
+            if name not in {
+                "INSTALL.md", "FEATURES.md", "DEVELOPING.md", "CLOUD_VIDEO.md"
+            }:
                 return self._json(404, {"error": "Document not found."})
             document = ROOT / "docs" / name
             return self._send(200, document.read_bytes(),
@@ -325,8 +355,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            with output.open("rb") as stream:
-                shutil.copyfileobj(stream, self.wfile)
+            self._stream_file(output)
             return
         if route.startswith("/api/jobs/"):
             parts = route.strip("/").split("/")
@@ -354,8 +383,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 )
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
-                with output.open("rb") as stream:
-                    shutil.copyfileobj(stream, self.wfile)
+                self._stream_file(output)
                 return
             if len(parts) == 5 and parts[3] == "files":
                 job_id = parts[2]
@@ -394,8 +422,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 )
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
-                with output.open("rb") as stream:
-                    shutil.copyfileobj(stream, self.wfile)
+                self._stream_file(output)
                 return
             if len(parts) != 3:
                 return self._json(404, {"error": "Route not found."})
@@ -431,25 +458,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         return self._json(404, {"error": "Route not found."})
 
     def do_POST(self):
-        origin = self.headers.get("Origin")
-        host = self.headers.get("Host", "")
-        if origin:
-            expected_hosts = {
-                f"127.0.0.1:{self.server.server_port}",
-                f"localhost:{self.server.server_port}",
-                f"[::1]:{self.server.server_port}",
-            }
-            parsed_origin = urlparse(origin)
-            if (parsed_origin.scheme != "http" or
-                    parsed_origin.netloc not in expected_hosts):
-                return self._json(403, {"error": "Cross-origin requests are not allowed."})
-        if host not in {
-            f"127.0.0.1:{self.server.server_port}",
-            f"localhost:{self.server.server_port}",
-            f"[::1]:{self.server.server_port}",
-        }:
-            return self._json(403, {"error": "Invalid local Host header."})
+        if not self._validate_local_request():
+            return
         route = urlparse(self.path).path
+        parts = route.strip("/").split("/")
+        if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "cancel":
+            return self.cancel_job(parts[2])
         try:
             data = self._body()
             text = data.get("script")
@@ -466,6 +480,103 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "Route not found."})
         except (ValueError, OSError) as error:
             return self._json(400, {"error": str(error)})
+
+    def do_DELETE(self):
+        if not self._validate_local_request():
+            return
+        parts = urlparse(self.path).path.strip("/").split("/")
+        if len(parts) != 3 or parts[:2] != ["api", "projects"]:
+            return self._json(404, {"error": "Route not found."})
+        project_name = unquote(parts[2])
+        if (not project_name or project_name in {".", ".."} or
+                Path(project_name).name != project_name):
+            return self._json(400, {"error": "Invalid project name."})
+        allowed_root = (ROOT / "productions").resolve()
+        project = allowed_root / project_name
+        if project.is_symlink():
+            return self._json(403, {"error": "Project folder cannot be a symbolic link."})
+        resolved_project = project.resolve()
+        if resolved_project.parent != allowed_root:
+            return self._json(403, {"error": "Project is outside the output folder."})
+        if not resolved_project.is_dir():
+            return self._json(404, {"error": "Project folder not found."})
+        with JOBS_LOCK:
+            if any(job["status"] == "running" for job in JOBS.values()):
+                return self._json(409, {
+                    "error": "Projects cannot be deleted while a render is running."
+                })
+            videos = [
+                path for path in resolved_project.iterdir()
+                if path.is_file() and path.suffix.casefold() == ".mp4"
+                and path.name.casefold() != "picture-track.mp4"
+            ]
+            if not videos:
+                return self._json(409, {
+                    "error": "Only completed rendered projects can be deleted here."
+                })
+            try:
+                shutil.rmtree(resolved_project)
+            except OSError as error:
+                return self._json(500, {
+                    "error": f"Could not delete project: {error}"
+                })
+        return self._json(200, {"deleted": project_name})
+
+    def cancel_job(self, job_id: str):
+        with JOBS_LOCK:
+            job = JOBS.get(job_id)
+            if job is None:
+                return self._json(404, {"error": "Render job not found."})
+            if job["status"] != "running":
+                return self._json(409, {"error": "This render is no longer running."})
+            job["cancel_requested"] = True
+            process = job.get("process")
+        if process is not None:
+            threading.Thread(
+                target=self._stop_job_process,
+                args=(job_id, process),
+                daemon=True,
+            ).start()
+        return self._json(202, {"id": job_id, "status": "stopping"})
+
+    @staticmethod
+    def _stop_job_process(job_id: str, process: subprocess.Popen) -> None:
+        def log_error(message: str) -> None:
+            with JOBS_LOCK:
+                job = JOBS.get(job_id)
+                if job:
+                    job["logs"].append(f"[cancel] {message}\n")
+                    job["logs"] = job["logs"][-300:]
+
+        if process.poll() is not None:
+            return
+        try:
+            if os.name == "nt":
+                process.send_signal(signal.CTRL_BREAK_EVENT)
+            else:
+                os.killpg(process.pid, signal.SIGTERM)
+        except (OSError, ValueError) as error:
+            log_error(f"Could not signal the render process group: {error}")
+            try:
+                process.terminate()
+            except OSError as terminate_error:
+                log_error(f"Could not terminate the render process: {terminate_error}")
+                return
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            try:
+                if os.name == "nt":
+                    process.kill()
+                else:
+                    os.killpg(process.pid, signal.SIGKILL)
+            except (OSError, ValueError) as error:
+                log_error(f"Could not force-stop the render process: {error}")
+                return
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                log_error("Render process did not exit after force-stop.")
 
     def preview(self, text: str, visuals_dir: str = "", pace: float = 1.0):
         plan = interpret_manuscript(text)
@@ -550,6 +661,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             "tiny", "base", "small", "medium", "large-v3"
         }:
             return self._json(400, {"error": "Select a supported Whisper model."})
+        caption_style = data.get("caption_style", "clean")
+        if not isinstance(caption_style, str) or caption_style not in {
+            "clean", "compact",
+        }:
+            return self._json(400, {"error": "Choose the clean or compact caption style."})
+        highlight_active_word = data.get("caption_highlight", True)
+        if not isinstance(highlight_active_word, bool):
+            return self._json(400, {
+                "error": "Caption highlight must be enabled or disabled."
+            })
         music = data.get("music", "")
         if not isinstance(music, str):
             return self._json(400, {"error": "Music path must be text."})
@@ -593,13 +714,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             key = data.get(field, "")
             if not isinstance(key, str) or len(key) > 512:
                 return self._json(400, {"error": "Provider keys must be short text values."})
-        with JOBS_LOCK:
-            if any(job["status"] == "running" for job in JOBS.values()):
-                return self._json(409, {"error": "A render is already running."})
         job_id = uuid.uuid4().hex
-        WORK.mkdir(parents=True, exist_ok=True)
         manuscript = WORK / f"{job_id}.txt"
-        manuscript.write_text(text, encoding="utf-8")
         command = [
             sys.executable, "-u", "-m", "sceneweaver.cli", str(manuscript),
             "--output", str(ROOT / "productions"),
@@ -610,6 +726,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             "--provider", provider,
             "--device", device,
             "--whisper-model", whisper_model,
+            "--caption-style", caption_style,
             "--music-volume", str(volume),
         ]
         if visuals_dir:
@@ -619,6 +736,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             ])
         if data.get("vertical"):
             command.append("--vertical")
+        if not highlight_active_word:
+            command.append("--no-caption-highlight")
         if music:
             command.extend(["--music", music])
         if voiceover:
@@ -631,6 +750,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             command.append("--burn-captions")
 
         with JOBS_LOCK:
+            if any(job["status"] == "running" for job in JOBS.values()):
+                return self._json(409, {"error": "A render is already running."})
             JOBS[job_id] = {
                 "id": job_id,
                 "status": "running",
@@ -639,9 +760,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "files": [],
                 "error": None,
                 "process": None,
+                "cancel_requested": False,
                 "started_at": time.time(),
                 "progress": None,
             }
+        try:
+            WORK.mkdir(parents=True, exist_ok=True)
+            manuscript.write_text(text, encoding="utf-8")
+        except OSError:
+            with JOBS_LOCK:
+                JOBS.pop(job_id, None)
+            raise
         environment = os.environ.copy()
         environment["SCENEWEAVER_STUDIO_PROGRESS"] = "1"
         for variable, field in (
@@ -672,31 +801,46 @@ class StudioHandler(BaseHTTPRequestHandler):
                 errors="replace",
                 bufsize=1,
                 env=environment,
+                creationflags=(
+                    subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+                ),
+                start_new_session=os.name != "nt",
             )
             with JOBS_LOCK:
                 JOBS[job_id]["process"] = process
+                cancel_requested = JOBS[job_id]["cancel_requested"]
+            if cancel_requested:
+                threading.Thread(
+                    target=StudioHandler._stop_job_process,
+                    args=(job_id, process),
+                    daemon=True,
+                ).start()
             assert process.stdout is not None
-            for line in process.stdout:
-                if line.startswith("@@progress "):
-                    try:
-                        event = json.loads(line[len("@@progress "):])
-                    except json.JSONDecodeError:
-                        event = None
-                    if isinstance(event, dict):
-                        with JOBS_LOCK:
-                            job = JOBS[job_id]
-                            job["progress"] = StudioHandler._progress_state(event)
-                            job["logs"].append(
-                                StudioHandler._progress_log(event) + "\n")
-                            job["logs"] = job["logs"][-300:]
-                        continue
-                with JOBS_LOCK:
-                    JOBS[job_id]["logs"].append(line)
-                    JOBS[job_id]["logs"] = JOBS[job_id]["logs"][-300:]
+            with process.stdout:
+                for line in process.stdout:
+                    if line.startswith("@@progress "):
+                        try:
+                            event = json.loads(line[len("@@progress "):])
+                        except json.JSONDecodeError:
+                            event = None
+                        if isinstance(event, dict):
+                            with JOBS_LOCK:
+                                job = JOBS[job_id]
+                                job["progress"] = StudioHandler._progress_state(event)
+                                job["logs"].append(
+                                    StudioHandler._progress_log(event) + "\n")
+                                job["logs"] = job["logs"][-300:]
+                            continue
+                    with JOBS_LOCK:
+                        JOBS[job_id]["logs"].append(line)
+                        JOBS[job_id]["logs"] = JOBS[job_id]["logs"][-300:]
             code = process.wait()
             with JOBS_LOCK:
-                JOBS[job_id]["status"] = "complete" if code == 0 else "failed"
-                if code != 0:
+                cancelled = JOBS[job_id]["cancel_requested"]
+                JOBS[job_id]["status"] = (
+                    "cancelled" if cancelled else "complete" if code == 0 else "failed"
+                )
+                if code != 0 and not cancelled:
                     JOBS[job_id]["error"] = f"Render exited with status {code}."
                 else:
                     logs = "".join(JOBS[job_id]["logs"])

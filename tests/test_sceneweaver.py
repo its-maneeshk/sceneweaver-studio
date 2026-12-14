@@ -7,6 +7,7 @@ import sys
 import struct
 import subprocess
 import threading
+import time
 import wave
 from pathlib import Path
 from http.client import HTTPConnection
@@ -22,7 +23,12 @@ from sceneweaver.core import (
     project_name,
     write_overview,
 )
-from sceneweaver.captions import SubtitleWriter, stamp, write_karaoke_ass
+from sceneweaver.captions import (
+    SubtitleWriter,
+    caption_style_values,
+    stamp,
+    write_karaoke_ass,
+)
 from sceneweaver.film import FilmBuilder, scene_frame_counts
 from sceneweaver import media
 from sceneweaver import studio_server
@@ -199,15 +205,122 @@ class SceneWeaverCoreTests(unittest.TestCase):
     def test_subtitle_timestamp(self):
         self.assertEqual(stamp(3661.234), "01:01:01,234")
 
-    def test_karaoke_ass_groups_timed_words(self):
+    def test_ass_captions_highlight_active_word_within_two_line_cues(self):
         with tempfile.TemporaryDirectory() as directory:
+            words = [
+                (index * 0.25, index * 0.25 + 0.2, f"word{index}")
+                for index in range(14)
+            ]
             target = write_karaoke_ass(
-                [(0.0, 0.25, "Hello"), (0.25, 0.5, "world.")],
+                words,
                 Path(directory) / "words.ass",
             )
             content = target.read_text(encoding="utf-8")
-            self.assertIn(r"{\k25}Hello", content)
-            self.assertIn(r"{\k25}world.", content)
+            events = [line for line in content.splitlines()
+                      if line.startswith("Dialogue:")]
+            self.assertEqual(len(events), len(words))
+            self.assertTrue(all(event.count(r"\N") <= 1 for event in events))
+            self.assertTrue(all(
+                event.count(r"{\c&H0000D4FF&\b1}") == 1
+                for event in events
+            ))
+            self.assertIn("0:00:00.00,0:00:00.25", events[0])
+            self.assertIn(r"{\c&H0000D4FF&\b1}word0", events[0])
+            self.assertIn(r"{\c&H0000D4FF&\b1}word1", events[1])
+            self.assertNotIn(r"{\c&H0000D4FF&\b1}word1", events[0])
+            self.assertNotIn(r"{\k", content)
+            self.assertIn("PrimaryColour,SecondaryColour", content)
+            self.assertIn("&H00F8F5EE&,&H00F8F5EE&", content)
+            self.assertIn(",1,1.3,1.3,2,", content)
+            self.assertIn("&H990B1017,&H7D111820", content)
+            self.assertIn("WrapStyle: 0", content)
+            self.assertIn("PlayResX: 1920", content)
+            self.assertIn("PlayResY: 1080", content)
+
+    def test_caption_style_uses_orientation_specific_safe_margins(self):
+        landscape = caption_style_values(False)
+        vertical = caption_style_values(True)
+        self.assertEqual(landscape["play_res"], (1920, 1080))
+        self.assertEqual(vertical["play_res"], (1080, 1920))
+        self.assertGreater(vertical["margin_v"], landscape["margin_v"])
+        self.assertGreater(landscape["margin_x"], 0)
+        self.assertGreater(vertical["margin_x"], 0)
+        compact_landscape = caption_style_values(False, "compact")
+        compact_vertical = caption_style_values(True, "compact")
+        self.assertEqual(landscape["font_size"], 62)
+        self.assertEqual(vertical["font_size"], 76)
+        self.assertEqual(compact_landscape["font_size"], 58)
+        self.assertEqual(compact_vertical["font_size"], 68)
+
+    def test_srt_phrase_cues_keep_whisper_times_and_remove_manuscript_tags(self):
+        whisper = ModuleType("faster_whisper")
+        words = [
+            SimpleNamespace(word=" [SHOT:", start=0.0, end=0.1),
+            SimpleNamespace(word=" quiet", start=0.1, end=0.2),
+            SimpleNamespace(word=" lake]", start=0.2, end=0.3),
+            SimpleNamespace(word=" [PAUSE]", start=0.3, end=0.4),
+            SimpleNamespace(word=" Hello", start=0.5, end=0.7),
+            SimpleNamespace(word=" there.", start=0.7, end=0.9),
+        ]
+        whisper.WhisperModel = Mock(return_value=SimpleNamespace(
+            transcribe=Mock(return_value=([SimpleNamespace(words=words)], None)),
+        ))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            voice_track = root / "narration.wav"
+            with wave.open(str(voice_track), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 24000)
+            with patch.dict(sys.modules, {"faster_whisper": whisper}):
+                result = SubtitleWriter().create(
+                    voice_track, root / "captions")
+            content = result.read_text(encoding="utf-8")
+            self.assertIn("00:00:00,500 --> 00:00:00,900", content)
+            self.assertIn("Hello there.", content)
+            self.assertNotIn("[SHOT:", content)
+            self.assertNotIn("[PAUSE]", content)
+
+    def test_srt_chunks_cap_at_six_words_and_active_highlight_can_be_disabled(self):
+        whisper = ModuleType("faster_whisper")
+        words = [
+            SimpleNamespace(
+                word=f" word{index}",
+                start=index * 0.25,
+                end=index * 0.25 + 0.2,
+            )
+            for index in range(8)
+        ]
+        whisper.WhisperModel = Mock(return_value=SimpleNamespace(
+            transcribe=Mock(return_value=([SimpleNamespace(words=words)], None)),
+        ))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            voice_track = root / "narration.wav"
+            with wave.open(str(voice_track), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 24000)
+            with patch.dict(sys.modules, {"faster_whisper": whisper}):
+                result = SubtitleWriter().create(
+                    voice_track,
+                    root / "captions",
+                    highlight_active_word=False,
+                )
+            cues = [
+                cue for cue in result.read_text(encoding="utf-8").strip().split("\n\n")
+            ]
+            self.assertEqual(len(cues), 2)
+            self.assertIn("word5", cues[0])
+            self.assertNotIn("word6", cues[0])
+            self.assertIn("word6", cues[1])
+            ass = result.with_suffix(".ass").read_text(encoding="utf-8")
+            events = [line for line in ass.splitlines()
+                      if line.startswith("Dialogue:")]
+            self.assertEqual(len(events), 2)
+            self.assertNotIn(r"{\c&H0000D4FF&", ass)
 
     def test_subtitle_writer_creates_new_destination_directory(self):
         whisper = ModuleType("faster_whisper")
@@ -241,10 +354,24 @@ class MediaProviderTests(unittest.TestCase):
     def test_cloud_providers_are_supported_by_provider_dispatch(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(media, "_cloud_image", return_value=None):
-                self.assertIsNone(media.search_stock_cue(
-                    "mountain", Path(directory), provider="pollinations"))
-                self.assertIsNone(media.search_stock_cue(
-                    "mountain", Path(directory), provider="huggingface"))
+                for provider in ("pollinations", "huggingface"):
+                    with self.subTest(provider=provider):
+                        with self.assertRaisesRegex(
+                            media.VisualProviderError, "did not return an image"
+                        ):
+                            media.search_stock_cue(
+                                "mountain", Path(directory), provider=provider)
+
+    def test_selected_cloud_image_failure_is_actionable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(
+                media, "_download", side_effect=OSError("network unavailable")
+            ):
+                with self.assertRaisesRegex(
+                    media.VisualProviderError, "Pollinations.ai could not generate"
+                ):
+                    media._cloud_image(
+                        "mountain", Path(directory), "pollinations")
 
     @patch.dict("os.environ", {"PIXABAY_API_KEY": "", "PEXELS_API_KEY": ""})
     def test_auto_provider_uses_generated_fallback_without_keys(self):
@@ -393,26 +520,62 @@ class FilmRenderSmokeTests(unittest.TestCase):
                             2 * math.pi * frequency * frame / 24000))
                         samples.extend(value.to_bytes(2, "little", signed=True))
                     stream.writeframes(samples)
-            srt = root / "captions.srt"
-            srt.write_text(
+            for vertical, title, caption_style, expected_size in (
+                (False, "Caption Smoke", "clean", (1920, 1080)),
+                (True, "Caption Smoke Vertical", "compact", (1080, 1920)),
+            ):
+                with self.subTest(vertical=vertical):
+                    srt = root / f"{title}.srt"
+                    srt.write_text(
+                        "1\n00:00:00,000 --> 00:00:00,800\nHello.\n",
+                        encoding="utf-8",
+                    )
+                    write_karaoke_ass(
+                        [(0.0, 0.8, "Hello.")],
+                        srt.with_suffix(".ass"),
+                        vertical=vertical,
+                        caption_style=caption_style,
+                    )
+                    plan = ProductionPlan(
+                        title, [Beat("calm landscape", "Hello.")])
+                    output = FilmBuilder(root, ffmpeg=ffmpeg).build(
+                        plan,
+                        root / "render" / title,
+                        root / "cache",
+                        provider="none",
+                        voice_track=voice,
+                        music=music,
+                        subtitles=srt,
+                        burn_subtitles=True,
+                        vertical=vertical,
+                        caption_style=caption_style,
+                    )
+                    self.assertTrue(output.is_file())
+                    self.assertTrue((output.parent / "mixed-audio.wav").is_file())
+                    self.assertTrue((output.parent / f"{title}.srt").is_file())
+                    frames = imageio_ffmpeg.read_frames(str(output))
+                    metadata = next(frames)
+                    frames.close()
+                    self.assertEqual(metadata["size"], expected_size)
+
+            fallback_srt = root / "fallback.srt"
+            fallback_srt.write_text(
                 "1\n00:00:00,000 --> 00:00:00,800\nHello.\n",
                 encoding="utf-8",
             )
-            write_karaoke_ass([(0.0, 0.8, "Hello.")], srt.with_suffix(".ass"))
-            plan = ProductionPlan("Caption Smoke", [Beat("calm landscape", "Hello.")])
-            output = FilmBuilder(root, ffmpeg=ffmpeg).build(
-                plan,
-                root / "render",
+            fallback_output = FilmBuilder(root, ffmpeg=ffmpeg).build(
+                ProductionPlan("Caption SRT Fallback", [
+                    Beat("calm landscape", "Hello."),
+                ]),
+                root / "render" / "Caption SRT Fallback",
                 root / "cache",
                 provider="none",
                 voice_track=voice,
-                music=music,
-                subtitles=srt,
+                subtitles=fallback_srt,
                 burn_subtitles=True,
+                caption_style="clean",
             )
-            self.assertTrue(output.is_file())
-            self.assertTrue((output.parent / "mixed-audio.wav").is_file())
-            self.assertTrue((output.parent / "Caption Smoke.srt").is_file())
+            self.assertTrue(fallback_output.is_file())
 
     def test_cli_renders_using_external_voiceover_without_model_download(self):
         try:
@@ -476,7 +639,15 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertIn(b'data-tab="projects"', content)
         self.assertIn(b'data-tab="settings"', content)
         self.assertIn(b"Your ideas, shaped into a story worth watching.", content)
-        self.assertNotIn(b'id="pixabay-key"', content)
+        self.assertIn(b'id="cloud-workflow"', content)
+        self.assertIn(b'value="colab-wan" selected', content)
+        self.assertIn(b"Google Colab", content)
+        self.assertIn(b"LTX-Video", content)
+        self.assertIn(b'id="pixabay-key"', content)
+        self.assertIn(b'id="pexels-key"', content)
+        self.assertIn(b'value="none" selected>Simple visuals', content)
+        self.assertIn(b'id="cancel-render" hidden', content)
+        self.assertIn(b'Burn into MP4 (off by default)', content)
         self.assertIn(b'rel="icon"', content)
         status, content_type, content = self.request("GET", "/favicon.svg")
         self.assertEqual(status, 200)
@@ -485,6 +656,10 @@ class LocalStudioRoutesTests(unittest.TestCase):
         status, _, content = self.request("GET", "/project/example_manuscript.txt")
         self.assertEqual(status, 200)
         self.assertIn(b"[SHOT:", content)
+        status, content_type, content = self.request("GET", "/docs/CLOUD_VIDEO.md")
+        self.assertEqual(status, 200)
+        self.assertEqual(content_type, "text/markdown; charset=utf-8")
+        self.assertIn(b"scene-001.mp4", content)
 
     def test_preview_api_returns_parsed_beats(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -547,6 +722,153 @@ class LocalStudioRoutesTests(unittest.TestCase):
                     "GET", "/api/projects/sample-project/files/../README.md")
                 self.assertNotEqual(status, 200)
 
+    def test_delete_project_removes_only_completed_project_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            productions = root / "productions"
+            completed = productions / "finished"
+            completed.mkdir(parents=True)
+            (completed / "finished.mp4").write_bytes(b"video")
+            draft = productions / "incomplete"
+            draft.mkdir()
+            (draft / "storyboard.html").write_text("draft", encoding="utf-8")
+            with patch.object(studio_server, "ROOT", root):
+                status, _, content = self.request(
+                    "DELETE", "/api/projects/finished")
+                self.assertEqual(status, 200, content.decode("utf-8"))
+                self.assertFalse(completed.exists())
+                self.assertTrue(draft.is_dir())
+                status, _, content = self.request(
+                    "DELETE", "/api/projects/incomplete")
+                self.assertEqual(status, 409)
+                self.assertIn(b"completed rendered projects", content)
+
+    def test_delete_project_rejects_traversal_and_active_render(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            production = root / "productions" / "finished"
+            production.mkdir(parents=True)
+            (production / "finished.mp4").write_bytes(b"video")
+            with patch.object(studio_server, "ROOT", root):
+                status, _, _ = self.request(
+                    "DELETE", "/api/projects/%2e%2e")
+                self.assertEqual(status, 400)
+                job_id = "d" * 32
+                with studio_server.JOBS_LOCK:
+                    studio_server.JOBS[job_id] = {"status": "running"}
+                try:
+                    status, _, content = self.request(
+                        "DELETE", "/api/projects/finished")
+                    self.assertEqual(status, 409)
+                    self.assertIn(b"while a render is running", content)
+                    self.assertTrue(production.is_dir())
+                finally:
+                    with studio_server.JOBS_LOCK:
+                        studio_server.JOBS.pop(job_id, None)
+
+    def test_cancel_render_marks_job_and_requests_process_stop(self):
+        job_id = "c" * 32
+        process = Mock()
+        called = threading.Event()
+        with studio_server.JOBS_LOCK:
+            studio_server.JOBS[job_id] = {
+                "status": "running",
+                "cancel_requested": False,
+                "process": process,
+                "logs": [],
+            }
+        try:
+            with patch.object(
+                StudioHandler,
+                "_stop_job_process",
+                side_effect=lambda *_args: called.set(),
+            ) as stop_process:
+                status, _, content = self.request(
+                    "POST", f"/api/jobs/{job_id}/cancel")
+                self.assertEqual(status, 202)
+                self.assertTrue(called.wait(timeout=2))
+                stop_process.assert_called_once_with(job_id, process)
+            self.assertEqual(json.loads(content)["status"], "stopping")
+            with studio_server.JOBS_LOCK:
+                self.assertTrue(studio_server.JOBS[job_id]["cancel_requested"])
+        finally:
+            with studio_server.JOBS_LOCK:
+                studio_server.JOBS.pop(job_id, None)
+
+    def test_cancelled_render_stops_child_and_marks_job_cancelled(self):
+        job_id = "e" * 32
+        with studio_server.JOBS_LOCK:
+            studio_server.JOBS[job_id] = {
+                "status": "running",
+                "cancel_requested": False,
+                "process": None,
+                "logs": [],
+                "output": None,
+                "files": [],
+                "error": None,
+                "progress": None,
+            }
+        thread = threading.Thread(
+            target=StudioHandler._run_job,
+            args=(
+                job_id,
+                [sys.executable, "-u", "-c",
+                 "import time; print('started', flush=True); time.sleep(60)"],
+                studio_server.os.environ.copy(),
+            ),
+            daemon=True,
+        )
+        thread.start()
+        process = None
+        try:
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                with studio_server.JOBS_LOCK:
+                    process = studio_server.JOBS[job_id]["process"]
+                if process is not None:
+                    break
+                time.sleep(0.02)
+            self.assertIsNotNone(process, "Render child process did not start.")
+            with studio_server.JOBS_LOCK:
+                studio_server.JOBS[job_id]["cancel_requested"] = True
+            StudioHandler._stop_job_process(job_id, process)
+            thread.join(timeout=5)
+            self.assertFalse(thread.is_alive(), "Render worker did not stop.")
+            with studio_server.JOBS_LOCK:
+                self.assertEqual(studio_server.JOBS[job_id]["status"], "cancelled")
+        finally:
+            with studio_server.JOBS_LOCK:
+                process = process or studio_server.JOBS[job_id].get("process")
+            if process is not None and process.poll() is None:
+                StudioHandler._stop_job_process(job_id, process)
+            thread.join(timeout=5)
+            with studio_server.JOBS_LOCK:
+                studio_server.JOBS.pop(job_id, None)
+
+    def test_file_stream_stops_cleanly_when_client_disconnects(self):
+        disconnect_errors = (
+            BrokenPipeError,
+            ConnectionResetError,
+            ConnectionAbortedError,
+        )
+        for error in disconnect_errors:
+            with self.subTest(error=error.__name__):
+                with tempfile.TemporaryDirectory() as directory:
+                    output = Path(directory) / "sample.mp4"
+                    output.write_bytes(b"video-data")
+                    writer = Mock(side_effect=error("client disconnected"))
+                    log_message = Mock()
+                    handler = SimpleNamespace(
+                        wfile=SimpleNamespace(write=writer),
+                        log_message=log_message,
+                    )
+
+                    StudioHandler._stream_file(handler, output)
+
+                    writer.assert_called_once_with(b"video-data")
+                    log_message.assert_called_once_with(
+                        "client disconnected while streaming %s", output.name)
+
     def test_render_requires_narration_wav_for_nepali(self):
         body = json.dumps({
             "script": "TITLE: Nepali Audio\nA short scene.",
@@ -573,14 +895,28 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn(b"supported narrator voice", content)
 
+    def test_render_rejects_non_boolean_caption_highlight(self):
+        body = json.dumps({
+            "script": "TITLE: Caption Setting\nA short scene.",
+            "caption_highlight": "yes",
+        })
+        status, _, content = self.request(
+            "POST", "/api/render", body,
+            {"Content-Type": "application/json",
+             "Host": f"127.0.0.1:{self.port}"})
+        self.assertEqual(status, 400)
+        self.assertIn(b"Caption highlight must be enabled or disabled", content)
+
     def test_hindi_render_passes_language_and_voice_to_cli(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             captured_commands = []
+            captured_environments = []
             started = threading.Event()
 
-            def capture_command(_job_id, command, _environment):
+            def capture_command(_job_id, command, environment):
                 captured_commands.append(command)
+                captured_environments.append(environment)
                 started.set()
 
             with patch.object(studio_server, "ROOT", root), \
@@ -594,6 +930,8 @@ class LocalStudioRoutesTests(unittest.TestCase):
                     "language": "hi",
                     "voice": "hf_alpha",
                     "captions": False,
+                    "caption_highlight": False,
+                    "pexels_key": "render-only-test-key",
                 })
                 status, _, content = self.request(
                     "POST", "/api/render", body,
@@ -604,6 +942,17 @@ class LocalStudioRoutesTests(unittest.TestCase):
                 command = captured_commands[0]
                 self.assertEqual(command[command.index("--language") + 1], "hi")
                 self.assertEqual(command[command.index("--voice") + 1], "hf_alpha")
+                self.assertEqual(
+                    captured_environments[0]["PEXELS_API_KEY"],
+                    "render-only-test-key",
+                )
+                self.assertNotIn(b"render-only-test-key", content)
+                self.assertNotIn(
+                    "render-only-test-key",
+                    repr(studio_server.JOBS[json.loads(content)["id"]]),
+                )
+                self.assertNotIn("--burn-captions", command)
+                self.assertIn("--no-caption-highlight", command)
                 job_id = json.loads(content)["id"]
                 with studio_server.JOBS_LOCK:
                     studio_server.JOBS.pop(job_id, None)

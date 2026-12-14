@@ -3,15 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#25272d">
+  <meta name="theme-color" content="#394241">
   <title>SceneWeaver Studio</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
-    :root{color-scheme:light;--ink:#24262b;--muted:#777a82;--paper:#f3f2ef;
-      --panel:#fbfbf9;--line:#bfc1c0;--accent:#5868a8;--signal:#c28a4c;
-      --navy:#25272d}
+    :root{color-scheme:light;--ink:#293230;--muted:#68716e;--paper:#ebe9e0;
+      --panel:#f8f6ef;--line:#b5b6ad;--accent:#287477;--signal:#aa7046;
+      --navy:#394241}
     *{box-sizing:border-box}
-    body{margin:0;background:var(--paper);color:var(--ink);
+    body{margin:0;background-color:var(--paper);background-image:
+      linear-gradient(#64716b0a 1px,transparent 1px),
+      linear-gradient(90deg,#64716b0a 1px,transparent 1px);background-size:32px 32px;
+      color:var(--ink);
       font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
     button,input,select,textarea{font:inherit}
     .topbar{position:sticky;top:0;z-index:5;display:grid;align-items:center;
@@ -37,11 +40,14 @@
     .clock strong{display:block;font-size:14px;font-variant-numeric:tabular-nums}
     .top-actions{display:flex;gap:8px;justify-content:flex-end}
     body:not(.studio-active) .top-actions{display:none}
+    [hidden]{display:none!important}
     button{border:0;border-radius:9px;padding:10px 13px;font-size:12px;font-weight:800;
       cursor:pointer;white-space:nowrap}
     button:disabled{opacity:.55;cursor:wait}
-    .primary{background:#b4bee9;color:#252a3b}
-    .secondary{background:#ffffff10;color:#f7f7f5;border:1px solid #ffffff24}
+    .primary{background:#287477;color:#fff}
+    .secondary{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+    .danger{background:#a64e43;color:#fff;border:1px solid #8e3e35}
+    .topbar .secondary{background:#ffffff10;color:#f7f7f5;border-color:#ffffff30}
     .tab-panel .secondary{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
     main{max-width:1600px;margin:0 auto;padding:24px 28px 20px}
     .workspace{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;
@@ -59,15 +65,15 @@
       text-transform:uppercase}
     .hint{color:var(--muted);font-size:11px}
     textarea{display:block;width:100%;height:230px;resize:vertical;border:1px solid var(--line);
-      border-radius:9px;padding:14px;background:#fbfaf8;color:#303136;
+      border-radius:9px;padding:14px;background:#f7f5ee;color:#303633;
       font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;outline:none}
-    textarea:focus,input:focus,select:focus{border-color:#7786c2;box-shadow:0 0 0 3px #7786c229}
+    textarea:focus,input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px #28747724}
     .editor-meta{display:flex;justify-content:space-between;gap:10px;margin-top:8px;
       color:var(--muted);font-size:11px}
     .storyboard{padding:18px;min-height:170px}
     .scene-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
     .scene{min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px;
-      background:#fbfaf8}
+      background:#f7f5ee}
     .scene-title{display:flex;justify-content:space-between;gap:8px;color:var(--accent);
       font-size:11px;font-weight:850}
     .scene-title span:first-child{overflow:hidden;text-overflow:ellipsis}
@@ -99,6 +105,9 @@
       border-radius:7px;background:#f4f3f0;font-size:10px}
     .check-grid input{margin:0;accent-color:var(--accent)}
     .note{margin:6px 0 0;color:var(--muted);font-size:10px}
+    .provider-config{margin-top:9px;padding:10px;border:1px dashed var(--line);
+      border-radius:8px;background:#f4f2eb}
+    .provider-config label{margin-top:0}
     .bottom-dock{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,.7fr);
       gap:14px;margin-top:18px}
     details{min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px}
@@ -108,8 +117,8 @@
     summary:after{content:"+";font-size:17px;color:var(--accent)}
     details[open] summary:after{content:"−"}
     .dock-content{padding:0 15px 14px}
-    .progress-track{height:6px;border-radius:9px;background:#e9e7e3;overflow:hidden}
-    .progress-bar{height:100%;width:0;background:linear-gradient(90deg,#5868a8,#99a7df);
+    .progress-track{height:6px;border-radius:9px;background:#deddd3;overflow:hidden}
+    .progress-bar{height:100%;width:0;background:linear-gradient(90deg,#287477,#aa7046);
       transition:width .35s ease}
     .status-detail{margin:8px 0;color:var(--muted);font-size:11px}
     pre{white-space:pre-wrap;word-break:break-word;max-height:190px;overflow:auto;
@@ -117,9 +126,9 @@
       font:10px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
     .file-list{display:flex;flex-wrap:wrap;gap:7px}
     .file-link{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;
-      border:1px solid var(--line);border-radius:8px;color:#46568e;background:#f8f8fb;
+      border:1px solid var(--line);border-radius:8px;color:#226669;background:#f8f6ef;
       text-decoration:none;font-size:11px;font-weight:750}
-    .file-link:hover{border-color:#9aa5d1;background:#eff1f9}
+    .file-link:hover{border-color:#5f9290;background:#e8f0eb}
     .file-empty{color:var(--muted);font-size:11px}
     footer{max-width:1600px;margin:0 auto;padding:5px 28px 22px;display:flex;
       justify-content:space-between;color:var(--muted);font-size:10px}
@@ -128,16 +137,16 @@
       min-height:56px;background:var(--panel);border-bottom:1px solid var(--line)}
     .tab{border:1px solid transparent;border-radius:8px;background:transparent;
       color:#62656b;padding:10px 14px;transition:background .18s ease,color .18s ease}
-    .tab:hover{background:#5868a810;color:var(--ink)}
-    .tab.active{background:#5868a817;border-color:#5868a830;color:var(--accent)}
+    .tab:hover{background:#28747712;color:var(--ink)}
+    .tab.active{background:#28747718;border-color:#28747755;color:var(--accent)}
     .tab-panel{display:none}
     .tab-panel.active{display:block}
-    .card,.inspector,details{background-image:linear-gradient(90deg,#74798008 1px,transparent 1px),
-      linear-gradient(#74798008 1px,transparent 1px);background-size:24px 24px}
-    .card{border-style:solid;border-color:#bbbdbb}
+    .card,.inspector,details{background-image:linear-gradient(90deg,#68746e0c 1px,transparent 1px),
+      linear-gradient(#68746e0c 1px,transparent 1px);background-size:24px 24px}
+    .card{border-style:solid;border-color:#aeb2aa}
     textarea,input[type=text],input[type=password],select{border-style:dashed}
     .home-grid,.repo-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,.65fr);gap:18px}
-    .hero{padding:26px;background:linear-gradient(135deg,#f7f7f4,#e8e9e5);
+    .hero{padding:26px;background:linear-gradient(135deg,#f7f5ed,#e4e6dc);
       border:1px dashed #aaada9;border-radius:14px}
     .hero h1{font-size:28px;line-height:1.15;letter-spacing:-.04em;margin:8px 0 12px}
     .hero p{max-width:720px;color:#5d6066}
@@ -155,30 +164,30 @@
     .metric strong{font:800 12px ui-monospace,Consolas,monospace}
     .provider-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
     .provider-card{border:1px dashed var(--line);border-radius:9px;padding:12px;
-      background:#f8f8f5;min-height:106px}
+      background:#f5f3eb;min-height:106px}
     .provider-card strong{display:block;font-size:12px;margin-bottom:5px}
     .provider-card p{font-size:11px;color:var(--muted);margin:0}
     .text-link{color:var(--accent);font-weight:800}
     .repo-list{display:grid;gap:8px}
     .repo-list a{display:flex;justify-content:space-between;border:1px dashed var(--line);
-      border-radius:8px;padding:10px 12px;text-decoration:none;color:var(--ink);background:#f9f9f6}
+      border-radius:8px;padding:10px 12px;text-decoration:none;color:var(--ink);background:#f7f5ee}
     .code{display:block;padding:12px;border:1px dashed #aeb0ae;border-radius:8px;
       background:#292b31;color:#dfe1e5;font:11px/1.65 ui-monospace,Consolas,monospace;
       white-space:pre-wrap}
     .landing{display:grid;gap:22px}
     .landing-hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr);
       align-items:center;gap:24px;padding:32px;border:1px solid var(--line);border-radius:18px;
-      background:radial-gradient(ellipse at 85% 20%,#9ba6d238,transparent 42%),
-      linear-gradient(135deg,#fafaf8,#e6e8e8)}
+      background:radial-gradient(ellipse at 85% 20%,#458b842b,transparent 42%),
+      linear-gradient(135deg,#f8f6ef,#e1e4dc)}
     .landing-hero h1{max-width:680px;font-size:clamp(34px,5vw,58px);line-height:1.04;
       letter-spacing:-.055em;margin:10px 0 16px}
     .landing-hero p{max-width:620px;color:#5d6066;font-size:15px}
     .hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
     .hero-art{min-height:270px;position:relative;overflow:hidden;border:1px dashed #9297a1;
-      border-radius:14px;background-color:#e4e6e5;
-      background-image:linear-gradient(#69707813 1px,transparent 1px),
-      linear-gradient(90deg,#69707813 1px,transparent 1px);background-size:22px 22px}
-    .workflow-card{position:absolute;background:#fafaf5eF;border:1px solid #aeb1b0;
+      border-radius:14px;background-color:#e5e6dc;
+      background-image:linear-gradient(#536b6418 1px,transparent 1px),
+      linear-gradient(90deg,#536b6418 1px,transparent 1px);background-size:22px 22px}
+    .workflow-card{position:absolute;background:#f9f7f0f2;border:1px solid #aeb1a8;
       border-radius:10px;padding:12px;box-shadow:0 12px 30px #292b3217}
     .workflow-card strong{display:block;font-size:11px}
     .workflow-card small{color:var(--muted);font:9px ui-monospace,Consolas,monospace}
@@ -198,6 +207,13 @@
     .feature p{margin:0;color:var(--muted);font-size:11px}
     .mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
     .mode-card{padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+    .cloud-notice{margin:12px 0;padding:12px;border:1px dashed #aa7046;
+      border-left:3px solid #aa7046;border-radius:8px;background:#f3eee4}
+    .cloud-notice strong{display:block;color:#714b30;font-size:12px}
+    .cloud-notice p{margin:5px 0 0;color:#575c57;font-size:11px}
+    .cloud-picker{display:grid;gap:8px;margin-top:12px}
+    .cloud-picker label{margin:0}
+    .cloud-picker .text-link{font-size:11px}
     .mode-card h3{font-size:15px;margin:6px 0}
     .mode-card ul{margin:10px 0 0;padding-left:17px;color:var(--muted);font-size:11px}
     .project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
@@ -208,6 +224,7 @@
     .project-meta{color:var(--muted);font-size:10px}
     .project-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
     .project-files a{font-size:10px}
+    .project-files .danger{font-size:10px}
     .settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
     .settings-card{padding:18px}
     .settings-card h2{margin-bottom:5px}
@@ -216,12 +233,17 @@
     .provider-status{display:grid;gap:8px;margin-top:12px}
     .provider-status div{display:flex;justify-content:space-between;gap:10px;
       border-bottom:1px dashed var(--line);padding:7px 0;font-size:11px}
-    .theme-dark{color-scheme:dark;--ink:#e7e8eb;--muted:#a2a6ae;--paper:#17191e;
-      --panel:#22252b;--line:#444952;--accent:#aab8f3;--signal:#e2aa69;--navy:#101216}
-    .theme-dark body,.theme-dark .tabbar{background:var(--paper);color:var(--ink)}
+    .theme-dark{color-scheme:dark;--ink:#e7e8e5;--muted:#a9b0aa;--paper:#1d2221;
+      --panel:#272d2b;--line:#505b55;--accent:#8cc4ba;--signal:#d3a078;--navy:#131918}
+    .theme-dark body,.theme-dark .tabbar{background-color:var(--paper);color:var(--ink)}
+    .theme-dark body{background-image:linear-gradient(#a3b1a20a 1px,transparent 1px),
+      linear-gradient(90deg,#a3b1a20a 1px,transparent 1px)}
     .theme-dark .card,.theme-dark details,.theme-dark .feature,.theme-dark .mode-card,
     .theme-dark .project-card,.theme-dark .settings-card,.theme-dark .tabbar{background-color:var(--panel)}
-    .theme-dark .landing-hero{background:radial-gradient(ellipse at 85% 20%,#5868a830,transparent 42%),linear-gradient(135deg,#252931,#1c1f24)}
+    .theme-dark .landing-hero{background:radial-gradient(ellipse at 85% 20%,#458b8428,transparent 42%),linear-gradient(135deg,#303936,#222826)}
+    .theme-dark .cloud-notice{background:#332c25;border-color:#b7835e}
+    .theme-dark .cloud-notice strong{color:#e2b591}
+    .theme-dark .cloud-notice p{color:#c3c6bd}
     .theme-dark .landing-hero p,.theme-dark .scene-copy,.theme-dark label{color:#c3c6cd}
     .theme-dark .provider-card,.theme-dark .repo-list a,.theme-dark .scene,
     .theme-dark .metric,.theme-dark .check-grid label{background:#292c32;color:var(--ink)}
@@ -290,6 +312,7 @@
     <div class="top-actions">
       <button class="secondary" id="preview">Preview storyboard</button>
       <button class="primary" id="render">Start render</button>
+      <button class="danger" id="cancel-render" hidden>Stop render</button>
     </div>
   </header>
   <nav class="tabbar" aria-label="Studio tabs">
@@ -330,7 +353,7 @@
               <article class="feature"><span class="feature-index">01 / SCRIPT</span><h3>AI-ready script planning</h3><p>SceneWeaver parses shot directions, pauses, and narration into a timed scene plan.</p></article>
               <article class="feature"><span class="feature-index">02 / VOICE</span><h3>Natural narration</h3><p>Generate English or Hindi speech locally with Kokoro; bring a WAV for other workflows.</p></article>
               <article class="feature"><span class="feature-index">03 / VISUALS</span><h3>Visual discovery</h3><p>Use your footage, configured stock search, cached cloud images, or animated fallback.</p></article>
-              <article class="feature"><span class="feature-index">04 / CAPTIONS</span><h3>Timed subtitles</h3><p>Transcribe narration with local Whisper and export SRT or burn karaoke captions in.</p></article>
+              <article class="feature"><span class="feature-index">04 / CAPTIONS</span><h3>Timed subtitles</h3><p>Transcribe narration with local Whisper and export concise SRT or burn clean, phrase-paced captions into the video.</p></article>
               <article class="feature"><span class="feature-index">05 / SOUND</span><h3>Balanced audio</h3><p>Mix optional background music beneath narration with adjustable volume ducking.</p></article>
               <article class="feature"><span class="feature-index">06 / DELIVERY</span><h3>Render and review</h3><p>Assemble landscape or vertical MP4s and keep manifests, audio, and scene assets.</p></article>
             </div>
@@ -348,9 +371,23 @@
               <div class="metric"><small>Power</small><strong id="battery-metric">—</strong></div>
             </div>
             <p class="note" id="hardware-impact">Running a local hardware assessment…</p>
-            <div class="check-grid" style="grid-template-columns:1fr">
-              <button class="primary" id="use-cloud">Choose cloud visual generation</button>
-              <button class="secondary" id="use-lighter" style="color:#30343a;border-color:#bfc1c0;background:#f4f4ef">Choose animated local fallback</button>
+            <div class="cloud-notice">
+              <strong>For high-quality AI explainer clips on constrained hardware, offload to a cloud GPU.</strong>
+              <p>Google Colab is the recommended starting point for Wan 2.1 or LTX-Video instead of running these heavy models locally. Free GPU access and quotas are not guaranteed. This studio assembles video locally; it does not dispatch Colab jobs. Use local mode for narration, editing, stock, and lightweight animation.</p>
+            </div>
+            <div class="cloud-picker">
+              <label for="cloud-workflow">Cloud and visual workflow</label>
+              <select id="cloud-workflow">
+                <option value="colab-wan" selected>Google Colab · Wan 2.1 video (recommended)</option>
+                <option value="colab-ltx">Google Colab · LTX-Video</option>
+                <option value="huggingface">Hugging Face · image inference</option>
+                <option value="pollinations">Pollinations.ai · image generation</option>
+                <option value="stock">Pixabay / Pexels · stock footage</option>
+                <option value="local">Local · Simple visuals</option>
+              </select>
+              <button class="primary" id="use-cloud">Continue with selected workflow</button>
+              <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Cloud video setup, model notebook, and clip handoff →</a>
+              <button class="secondary" id="use-lighter">Use lightweight Simple visuals</button>
             </div>
           </aside>
         </div>
@@ -361,8 +398,8 @@
               <p class="hint">Narration, Whisper, rendering, cache, and output run locally.</p>
               <ul><li>Private by default; assets remain in local folders.</li><li>No paid compute required; GPU is optional for supported tasks.</li><li>Model downloads and stock/cloud visual providers require internet initially.</li><li>CPU rendering may be slower; hardware check offers a rough guide.</li></ul></article>
             <article class="mode-card"><div class="eyebrow">CLOUD-ASSISTED</div><h3>Borrow compute, keep your workflow</h3>
-              <p class="hint">Use a cloud image inference provider or run the CLI in the documented Colab notebook workflow.</p>
-              <ul><li>External image providers receive prompts; configure API keys in the host environment.</li><li>Free inference quotas, model availability, GPU access, and service uptime can change; none of these options are unlimited or guaranteed free.</li><li>Colab sessions have timeouts and temporary storage; cloud notebooks are manual artifact-transfer workflows, not jobs dispatched by this studio.</li><li>Persist cache/output to mounted storage if you need to resume after a runtime ends; adapting the CLI to other notebook hosts is a developer task.</li></ul></article>
+              <p class="hint">Generate Wan 2.1 or LTX-Video scene clips in a Colab notebook, then bring them into the local timeline. Cloud generation remains a separate manual step.</p>
+              <ul><li>Heavy text-to-video inference belongs on a suitable cloud GPU; Colab allocation, free quotas, session time, and storage are not guaranteed.</li><li>Hugging Face and Pollinations image providers are optional per-scene alternatives; prompts are sent to those services.</li><li>Download or copy generated clips to a local folder, then point the Studio media-folder setting at it.</li><li>Narration, captions, audio mixing, manifests, caching, and final MP4 assembly still run locally; unmatched scenes use your selected fallback.</li></ul></article>
           </div>
         </section>
         <section class="landing-section">
@@ -439,32 +476,57 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
         </div>
         <div class="group">
           <p class="group-title">Visual source</p>
-          <label for="visuals-dir">Local media folder (optional)</label>
-          <input id="visuals-dir" type="text" placeholder="C:\Media\My scenes">
-          <p class="note">Images and clips map to scenes in natural filename order; local files take priority.</p>
           <label for="provider">Visual source for unassigned scenes</label>
           <select id="provider">
-            <option value="auto">Stock auto (Pixabay, Pexels) + animated fallback</option>
-            <option value="pixabay">Pixabay stock + animated fallback</option>
-            <option value="pexels">Pexels stock + animated fallback</option>
-            <option value="local">Local animated fallback (no stock search)</option>
+            <option value="none" selected>Simple visuals (animated backgrounds)</option>
+            <option value="auto">Stock auto (Pixabay, Pexels) + Simple visuals fallback</option>
+            <option value="pixabay">Pixabay stock + Simple visuals fallback</option>
+            <option value="pexels">Pexels stock + Simple visuals fallback</option>
+            <option value="local">Local visuals + Simple fallback (no stock search)</option>
             <option value="pollinations">Pollinations.ai generated images</option>
             <option value="huggingface">Hugging Face generated images</option>
-            <option value="none">Animated generated backgrounds</option>
           </select>
-          <p class="note">Cloud image providers send scene prompts externally. API keys are read only from environment variables, never displayed or stored by the UI.</p>
+          <div class="provider-config" id="local-visuals-config" hidden>
+            <label for="visuals-dir">Local media folder</label>
+            <input id="visuals-dir" type="text" placeholder="C:\Media\My scenes">
+            <p class="note">Images and clips map to scenes in natural filename order. For Colab clips, use scene-001.mp4, scene-002.mp4, and so on. <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Cloud clip handoff guide</a></p>
+          </div>
+          <div class="provider-config" id="pixabay-config" hidden>
+            <label for="pixabay-key">Pixabay API key (optional)</label>
+            <input id="pixabay-key" type="password" autocomplete="off" spellcheck="false">
+            <p class="note"><a class="text-link" href="https://pixabay.com/api/docs/" target="_blank" rel="noreferrer">Get a Pixabay API key</a>. Used for this render only; never saved in browser preferences.</p>
+          </div>
+          <div class="provider-config" id="pexels-config" hidden>
+            <label for="pexels-key">Pexels API key (optional)</label>
+            <input id="pexels-key" type="password" autocomplete="off" spellcheck="false">
+            <p class="note"><a class="text-link" href="https://www.pexels.com/api/" target="_blank" rel="noreferrer">Get a Pexels API key</a>. Used for this render only; never saved in browser preferences.</p>
+          </div>
+          <div class="provider-config" id="huggingface-config" hidden>
+            <label for="huggingface-key">Hugging Face token (optional)</label>
+            <input id="huggingface-key" type="password" autocomplete="off" spellcheck="false">
+            <p class="note"><a class="text-link" href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">Create a Hugging Face token</a>. Used for this render only; never saved in browser preferences.</p>
+          </div>
+          <p class="note" id="image-provider-note" hidden>Scene prompts are sent to the selected image service. If generation fails, the render stops with an error instead of silently substituting Simple visuals.</p>
         </div>
         <div class="group">
           <p class="group-title">Captions & delivery</p>
+          <label for="caption-style">Caption style</label>
+          <select id="caption-style">
+            <option value="clean" selected>Clean · recommended</option>
+            <option value="compact">Compact</option>
+          </select>
+          <p class="note">Short, 3–6-word cues use safe margins and crisp warm-white text. The spoken word highlights in yellow.</p>
           <label for="whisper">Whisper subtitle model</label>
           <select id="whisper"><option>tiny</option><option selected>base</option>
             <option>small</option><option>medium</option><option>large-v3</option></select>
           <div class="check-grid">
             <label><input id="vertical" type="checkbox"> Vertical 9:16</label>
-            <label><input id="captions" type="checkbox" checked> Subtitles</label>
-            <label><input id="burn" type="checkbox"> Burn into video</label>
+            <label><input id="captions" type="checkbox" checked> Create SRT captions</label>
+            <label><input id="burn" type="checkbox"> Burn into MP4 (off by default)</label>
+            <label><input id="caption-highlight" type="checkbox" checked> Highlight spoken word</label>
             <label><input id="cuda" type="checkbox"> Use CUDA</label>
           </div>
+          <p class="note">SRT stays plain and phrase-timed; ASS carries word highlighting. Captions only appear in the MP4 when “Burn into MP4” is selected.</p>
         </div>
       </aside>
     </div>
@@ -512,15 +574,15 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
         <section class="card settings-card">
           <h2>Generation defaults</h2><p class="hint">These values are applied to Create Video and can be changed per project.</p>
           <div class="metric"><small>Studio execution</small><strong>Local machine</strong></div>
-          <p class="note">Cloud image generation is per-scene only. Full Colab rendering is a separate manual CLI workflow; this studio does not dispatch remote jobs or claim resumable cloud execution. See <a class="text-link" href="/docs/INSTALL.md#google-colab" target="_blank" rel="noreferrer">Colab setup</a>.</p>
+          <p class="note">Cloud image providers generate per-scene stills. Wan/LTX video clips can be generated in the manual Colab notebook and imported through the local media folder. The Studio does not dispatch remote jobs or claim resumable cloud execution. See the <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">cloud video guide</a>.</p>
           <label for="settings-provider">Default visual source</label>
           <select id="settings-provider">
-            <option value="auto">Stock auto + animated fallback</option>
-            <option value="pixabay">Pixabay</option><option value="pexels">Pexels</option>
-            <option value="local">Local animated fallback</option>
+            <option value="none" selected>Simple visuals</option>
+            <option value="auto">Stock auto + Simple visuals fallback</option>
+            <option value="pixabay">Pixabay + Simple visuals fallback</option><option value="pexels">Pexels + Simple visuals fallback</option>
+            <option value="local">Local visuals + Simple fallback</option>
             <option value="pollinations">Pollinations.ai</option>
             <option value="huggingface">Hugging Face</option>
-            <option value="none">Animated backgrounds</option>
           </select>
           <label for="settings-language">Narration language</label>
           <select id="settings-language"><option value="en">English</option><option value="hi">Hindi</option><option value="ne">Nepali WAV</option></select>
@@ -537,8 +599,14 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
           <label for="settings-whisper">Whisper caption model</label>
           <select id="settings-whisper"><option>tiny</option><option selected>base</option>
             <option>small</option><option>medium</option><option>large-v3</option></select>
+          <label for="settings-caption-style">Default caption style</label>
+          <select id="settings-caption-style">
+            <option value="clean">Clean · recommended</option>
+            <option value="compact">Compact</option>
+          </select>
           <div class="check-grid"><label><input id="settings-vertical" type="checkbox"> Default to 9:16</label>
-            <label><input id="settings-captions" type="checkbox" checked> Generate captions</label></div>
+            <label><input id="settings-captions" type="checkbox" checked> Create SRT captions by default</label>
+            <label><input id="settings-caption-highlight" type="checkbox" checked> Highlight spoken word in ASS / video</label></div>
           <div class="settings-actions"><button class="primary" id="save-settings">Save preferences</button><span class="settings-status" id="settings-status"></span></div>
         </section>
         <section class="card settings-card">
@@ -616,7 +684,7 @@ git push origin feature/your-improvement</div>
     <a href="/docs/INSTALL.md" target="_blank" rel="noreferrer">Installation guide</a></footer>
 <script>
 const $=id=>document.getElementById(id);
-let activeJob=null,jobStartedAt=null,jobEndedAt=null,lastJob=null;
+let activeJob=null,jobStartedAt=null,jobEndedAt=null,lastJob=null,workflowProvider=null;
 const stageNames={voicing:"Voicing",converting:"Voice conversion",whisper:"Whisper transcription",
   mixing:"Audio mix",footage:"Footage",assembly:"Timeline assembly",muxing:"Final mux"};
 
@@ -638,11 +706,33 @@ $("explore-project-2").addEventListener("click",()=>document.querySelector('.tab
 $("new-project").addEventListener("click",openStudio);
 $("refresh-projects").addEventListener("click",loadProjects);
 $("use-cloud").addEventListener("click",()=>{
-  $("provider").value="pollinations";openStudio();
-  $("status-detail").textContent="Cloud visual generation selected. The local studio still runs narration and MP4 assembly on this machine.";
+  const workflows={
+    "colab-wan":{provider:null,
+      detail:"Colab/Wan 2.1 selected. Generate and download clips using the cloud guide, then set the local media folder. No cloud job was started."},
+    "colab-ltx":{provider:null,
+      detail:"Colab/LTX-Video selected. Generate and download clips using the cloud guide, then set the local media folder. No cloud job was started."},
+    huggingface:{provider:"huggingface",
+      detail:"Hugging Face image inference selected for unmatched scenes. Image prompts are sent externally; narration and final assembly remain local."},
+    pollinations:{provider:"pollinations",
+      detail:"Pollinations.ai image generation selected for unmatched scenes. Image prompts are sent externally; narration and final assembly remain local."},
+    stock:{provider:"auto",
+      detail:"Stock search selected for unmatched scenes. Configured stock providers require internet; local narration and assembly remain unchanged."},
+    local:{provider:"local",
+      detail:"Lightweight local animated fallback selected."}
+  };
+  const workflow=workflows[$("cloud-workflow").value];
+  if(!workflow)return;
+  if(workflow.provider){
+    workflowProvider=workflow.provider;
+    $("provider").value=workflow.provider;
+    updateProviderFields();
+  }
+  openStudio();
+  $("status-detail").textContent=workflow.detail;
 });
 $("use-lighter").addEventListener("click",()=>{
-  $("provider").value="local";openStudio();
+  $("cloud-workflow").value="local";
+  workflowProvider="local";$("provider").value="local";updateProviderFields();openStudio();
   $("status-detail").textContent="Lightweight local animated fallback selected.";
 });
 $("theme-toggle").addEventListener("click",()=>{
@@ -808,10 +898,28 @@ function renderProjects(projects){
       const link=document.createElement("a");link.className="file-link";link.href=file.url;
       link.textContent=`Download ${file.name}`;link.download=file.name;links.appendChild(link);
     }
+    if(project.status==="complete"){
+      const remove=document.createElement("button");
+      remove.className="danger";remove.textContent="Delete project";
+      remove.addEventListener("click",()=>deleteProject(project.title));
+      links.appendChild(remove);
+    }
     if(project.manifest_error){
       const warning=document.createElement("p");warning.className="note";warning.textContent=project.manifest_error;body.appendChild(warning);
     }
     body.prepend(title);body.append(meta,links);card.appendChild(body);target.appendChild(card);
+  }
+}
+async function deleteProject(title){
+  if(!window.confirm(`Permanently delete the rendered project “${title}” and its output files? The shared media cache will be kept.`))
+    return;
+  try{
+    const response=await fetch(`/api/projects/${encodeURIComponent(title)}`,{method:"DELETE"});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||"Could not delete project.");
+    await loadProjects();
+  }catch(error){
+    $("project-count").textContent=`Could not delete project: ${error.message}`;
   }
 }
 async function loadProjects(){
@@ -832,28 +940,35 @@ function loadPreferences(){
   let saved={};
   try{saved=JSON.parse(localStorage.getItem(PREFERENCES_KEY)||"{}")||{}}
   catch(error){$("settings-status").textContent=`Saved preferences could not be read: ${error.message}`}
-  $("settings-provider").value=saved.provider||"auto";
+  $("settings-provider").value=saved.provider||"none";
   $("settings-language").value=saved.language||"en";
   $("settings-pace").value=saved.pace||"1";
   $("settings-voice").value=saved.voice||"af_heart";
   $("settings-whisper").value=saved.whisper||"base";
+  $("settings-caption-style").value=saved.caption_style||"clean";
+  $("settings-caption-highlight").checked=saved.caption_highlight!==false;
   $("settings-vertical").checked=Boolean(saved.vertical);
   $("settings-captions").checked=saved.captions!==false;
   $("language").value=saved.language||"en";updateVoiceOptions();
   if(saved.voice&&Array.from($("voice").options).some(option=>option.value===saved.voice))
     $("voice").value=saved.voice;
-  $("provider").value=saved.provider||"auto";
+  $("provider").value=workflowProvider||saved.provider||"none";
   $("pace").value=saved.pace||"1";
   $("pace").dispatchEvent(new Event("input"));
   $("whisper").value=saved.whisper||"base";
+  $("caption-style").value=saved.caption_style||"clean";
+  $("caption-highlight").checked=saved.caption_highlight!==false;
   $("vertical").checked=Boolean(saved.vertical);
   $("captions").checked=saved.captions!==false;
+  updateProviderFields();
 }
 function savePreferences(){
   const saved={
     provider:$("settings-provider").value,
     language:$("settings-language").value,voice:$("settings-voice").value,
     pace:Number($("settings-pace").value),whisper:$("settings-whisper").value,
+    caption_style:$("settings-caption-style").value,
+    caption_highlight:$("settings-caption-highlight").checked,
     vertical:$("settings-vertical").checked,captions:$("settings-captions").checked
   };
   try{
@@ -875,6 +990,15 @@ function showProviderConfig(config){
   $("output-path").textContent=config.storage&&config.storage.output||"Unavailable";
   $("cache-path").textContent=config.storage&&config.storage.cache||"Unavailable";
 }
+function updateProviderFields(){
+  const provider=$("provider").value;
+  $("local-visuals-config").hidden=provider!=="local";
+  $("pixabay-config").hidden=provider!=="pixabay"&&provider!=="auto";
+  $("pexels-config").hidden=provider!=="pexels"&&provider!=="auto";
+  $("huggingface-config").hidden=provider!=="huggingface";
+  $("image-provider-note").hidden=provider!=="pollinations"&&provider!=="huggingface";
+}
+$("provider").addEventListener("change",updateProviderFields);
 fetch("/api/config").then(async response=>{
   const config=await response.json();
   if(!response.ok)throw Error(config.error||"Could not load configuration");
@@ -887,14 +1011,27 @@ fetch("/api/config").then(async response=>{
 });
 renderDrafts();
 loadProjects();
-function options(){return {script:$("script").value,language:$("language").value,voice:$("voice").value,
+function options(){
+  const provider=$("provider").value;
+  const settings={script:$("script").value,language:$("language").value,voice:$("voice").value,
   pace:Number($("pace").value),provider:$("provider").value,music:$("music").value.trim(),
-  visuals_dir:$("visuals-dir").value.trim(),rvc_pitch:Number($("pitch").value),
+  visuals_dir:provider==="local"?$("visuals-dir").value.trim():"",
+  rvc_pitch:Number($("pitch").value),
   voiceover:$("voiceover").value.trim(),whisper_model:$("whisper").value,
+  caption_style:$("caption-style").value,
+  caption_highlight:$("caption-highlight").checked,
   music_volume:Number($("music-volume").value),
   vertical:$("vertical").checked,
   captions:$("captions").checked,burn:$("burn").checked,
-  device:$("cuda").checked?"cuda":"auto"}}
+  device:$("cuda").checked?"cuda":"auto"};
+  if(provider==="auto"||provider==="pixabay")
+    settings.pixabay_key=$("pixabay-key").value.trim();
+  if(provider==="auto"||provider==="pexels")
+    settings.pexels_key=$("pexels-key").value.trim();
+  if(provider==="huggingface")
+    settings.huggingface_key=$("huggingface-key").value.trim();
+  return settings;
+}
 function escapeHtml(text){return String(text).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
 function formatTime(seconds){
   if(!Number.isFinite(seconds)||seconds<0)return "--:--";
@@ -984,12 +1121,15 @@ function paintJob(job){
   lastJob=job;
   if(job.started_at)jobStartedAt=job.started_at*1000;
   const running=job.status==="running",failed=job.status==="failed";
+  const cancelled=job.status==="cancelled";
   $("status").textContent=job.status==="complete"?"Render complete":
-    failed?"Render failed":running?"Rendering":"Starting render";
+    failed?"Render failed":cancelled?"Render stopped":running?"Rendering":"Starting render";
   $("status-stage").textContent=job.progress?
     `${stageNames[job.progress.stage]||job.progress.stage}${job.progress.phase==="complete"?" complete":""}`:
     "Preparing local assets";
   $("status-dot").className=`dot${running?" running":failed?" failed":""}`;
+  $("cancel-render").hidden=!running;
+  $("cancel-render").disabled=!running||Boolean(job.cancel_requested);
   if(job.progress){
     const fraction=Number(job.progress.overall_fraction)||0;
     $("progress-bar").style.width=`${Math.max(0,Math.min(100,fraction*100))}%`;
@@ -999,7 +1139,9 @@ function paintJob(job){
     updateSceneProgress(job.progress);
   }
   $("status-detail").textContent=job.error||job.output||
-    (running?"Render is active. Stage estimates update as work completes.":"");
+    (running&&job.cancel_requested?"Stopping render and its child processes…":
+      cancelled?"Render cancelled. Any partial output has been left in the production folder.":
+      running?"Render is active. Stage estimates update as work completes.":"");
   $("logs").textContent=(job.logs||[]).join("");
   $("logs").scrollTop=$("logs").scrollHeight;
   if(job.files)renderFiles(job.files);
@@ -1007,6 +1149,10 @@ function paintJob(job){
     jobEndedAt=Date.now();
     $("render").disabled=false;
     if(job.status==="complete"){$("progress-bar").style.width="100%";loadProjects()}
+  }
+  if(cancelled){
+    jobEndedAt=Date.now();
+    $("render").disabled=false;
   }
   updateClock();
 }
@@ -1044,6 +1190,7 @@ $("preview").onclick=async()=>{
 };
 $("render").onclick=async()=>{
   $("render").disabled=true;$("logs").textContent="";renderFiles([]);
+  $("cancel-render").hidden=true;$("cancel-render").disabled=false;
   $("status").textContent="Checking render setup…";$("status-stage").textContent="Pre-render check";
   $("progress-bar").style.width="0%";$("progress-label").textContent="Pre-render check";
   try{
@@ -1056,8 +1203,24 @@ $("render").onclick=async()=>{
     $("status").textContent="Could not start";$("status-stage").textContent="Check settings";
     $("status-dot").className="dot failed";$("status-detail").textContent=error.message;
     $("render").disabled=false;
+    $("cancel-render").hidden=true;
   }
 };
+async function requestCancel(){
+  if(!activeJob)return;
+  $("cancel-render").disabled=true;
+  $("status-detail").textContent="Requesting render stop…";
+  try{
+    const response=await fetch(`/api/jobs/${activeJob}/cancel`,{method:"POST"});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||"Could not stop render.");
+    await pollJob();
+  }catch(error){
+    $("cancel-render").disabled=false;
+    $("status-detail").textContent=`Could not stop render: ${error.message}`;
+  }
+}
+$("cancel-render").addEventListener("click",requestCancel);
 async function pollJob(){
   if(!activeJob)return;
   try{

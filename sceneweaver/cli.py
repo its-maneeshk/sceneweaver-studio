@@ -49,6 +49,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--no-captions", action="store_true")
     parser.add_argument("--burn-captions", action="store_true")
+    parser.add_argument(
+        "--caption-style", choices=("clean", "compact"), default="clean",
+        help="caption layout preset for exported ASS and burned captions",
+    )
+    parser.add_argument(
+        "--no-caption-highlight", action="store_true",
+        help="disable active-word emphasis in the ASS subtitle track",
+    )
     parser.add_argument("--music", type=Path)
     parser.add_argument("--music-volume", type=float, default=0.12)
     parser.add_argument(
@@ -163,6 +171,9 @@ def main(argv: list[str] | None = None) -> int:
             destination / "captions",
             device=args.device,
             language=args.language,
+            vertical=args.vertical,
+            caption_style=args.caption_style,
+            highlight_active_word=not args.no_caption_highlight,
         )
     print("[render] Building the scene timeline and MP4.", flush=True)
     film = builder.build(
@@ -180,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         music_volume=args.music_volume,
         subtitles=subtitle_path,
         burn_subtitles=args.burn_captions,
+        caption_style=args.caption_style,
     )
     print(f"Production: {film}")
     return 0
