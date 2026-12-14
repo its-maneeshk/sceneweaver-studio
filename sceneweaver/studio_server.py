@@ -35,8 +35,206 @@ JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 
 
+def hardware_status() -> dict:
+    """Return a conservative hardware pre-flight estimate."""
+    cpu_threads = os.cpu_count() or 1
+    ram_bytes = 0
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [
+                    ("length", ctypes.c_ulong),
+                    ("memory_load", ctypes.c_ulong),
+                    ("total_phys", ctypes.c_ulonglong),
+                    ("avail_phys", ctypes.c_ulonglong),
+                    ("total_page", ctypes.c_ulonglong),
+                    ("avail_page", ctypes.c_ulonglong),
+                    ("total_virtual", ctypes.c_ulonglong),
+                    ("avail_virtual", ctypes.c_ulonglong),
+                    ("avail_extended_virtual", ctypes.c_ulonglong),
+                ]
+
+            status = MemoryStatus()
+            status.length = ctypes.sizeof(status)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+            ram_bytes = int(status.total_phys)
+        except (AttributeError, OSError):
+            pass
+    if not ram_bytes:
+        try:
+            ram_bytes = int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+        except (AttributeError, OSError, ValueError):
+            ram_bytes = 0
+    ram_gb = ram_bytes / (1024 ** 3) if ram_bytes else 0
+    try:
+        disk_bytes = shutil.disk_usage(ROOT).free
+    except OSError:
+        disk_bytes = 0
+    disk_gb = disk_bytes / (1024 ** 3)
+
+    gpu = "Not detected"
+    vram_gb = 0.0
+    if shutil.which("nvidia-smi"):
+        try:
+            output = subprocess.check_output(
+                ["nvidia-smi", "--query-gpu=name,memory.total",
+                 "--format=csv,noheader,nounits"],
+                text=True,
+                timeout=8,
+                stderr=subprocess.DEVNULL,
+            ).strip()
+            if output:
+                gpu_line, _, vram = output.partition(",")
+                gpu = gpu_line.strip()
+                vram_gb = float(vram.strip()) / 1024 if vram.strip() else 0
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+
+    on_battery = None
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+
+            class PowerStatus(ctypes.Structure):
+                _fields_ = [
+                    ("ac_line_status", ctypes.c_ubyte),
+                    ("battery_flag", ctypes.c_ubyte),
+                    ("battery_life_percent", ctypes.c_ubyte),
+                    ("system_status_flag", ctypes.c_ubyte),
+                    ("battery_life_time", ctypes.c_ulong),
+                    ("battery_full_life_time", ctypes.c_ulong),
+                ]
+
+            status = PowerStatus()
+            if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+                on_battery = (
+                    status.ac_line_status == 0
+                    if status.ac_line_status in {0, 1}
+                    else None
+                )
+        except (AttributeError, OSError):
+            pass
+    else:
+        try:
+            import psutil
+            battery = psutil.sensors_battery()
+            on_battery = (
+                battery.power_plugged is False if battery is not None else None
+            )
+        except (ImportError, AttributeError):
+            pass
+
+    if (
+        (gpu != "Not detected" and vram_gb >= 6)
+        or (ram_gb >= 16 and cpu_threads >= 8 and disk_gb >= 20)
+    ):
+        classification = "Capable"
+        impact = "Standard local and lightweight AI renders should be practical."
+    elif ram_gb >= 8 and cpu_threads >= 4 and disk_gb >= 10:
+        classification = "Moderate / Slower"
+        impact = "Local renders may take longer; use stock or animated fallback for shorter clips."
+    else:
+        classification = "Weak — May Slow & Heat Up"
+        impact = "Local generation may slow the machine and heat the CPU/GPU. Cloud or lighter modes are recommended."
+    if on_battery is True:
+        impact += " The device appears to be running on battery."
+    return {
+        "classification": classification,
+        "cpu_threads": cpu_threads,
+        "ram_gb": round(ram_gb, 1),
+        "disk_gb": round(disk_gb, 1),
+        "gpu": gpu,
+        "vram_gb": round(vram_gb, 1),
+        "on_battery": on_battery,
+        "impact": impact,
+    }
+
+
 class StudioHandler(BaseHTTPRequestHandler):
     server_version = "SceneWeaverStudio/1.0"
+
+    @staticmethod
+    def _projects() -> list[dict]:
+        root = (ROOT / "productions").resolve()
+        if not root.is_dir():
+            return []
+        projects = []
+        for candidate in root.iterdir():
+            directory = candidate.resolve()
+            try:
+                directory.relative_to(root)
+            except ValueError:
+                continue
+            if directory.parent != root or not directory.is_dir():
+                continue
+            videos = sorted(
+                (path for path in directory.iterdir()
+                 if path.is_file() and path.suffix.casefold() == ".mp4"
+                 and path.name.casefold() != "picture-track.mp4"),
+                key=lambda path: path.stat().st_mtime,
+                reverse=True,
+            )
+            manifest_path = directory / "media_manifest.json"
+            manifest = []
+            manifest_error = None
+            if manifest_path.is_file():
+                try:
+                    value = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    if isinstance(value, list):
+                        manifest = value
+                    else:
+                        manifest_error = "Media manifest is not a JSON list."
+                except (OSError, ValueError):
+                    manifest_error = "Media manifest could not be read."
+            providers: dict[str, int] = {}
+            for entry in manifest:
+                if isinstance(entry, dict):
+                    provider = str(entry.get("provider", "unknown"))
+                    providers[provider] = providers.get(provider, 0) + 1
+            files = sorted(
+                (path for path in directory.iterdir()
+                 if path.is_file() and path.suffix.casefold() in {
+                     ".ass", ".html", ".json", ".mp3", ".mp4", ".srt", ".wav"
+                 }),
+                key=lambda path: path.name.casefold(),
+            )
+            modified = max(
+                [path.stat().st_mtime for path in directory.iterdir()
+                 if path.is_file()] or [directory.stat().st_mtime]
+            )
+            projects.append({
+                "title": directory.name,
+                "status": "complete" if videos else "draft",
+                "modified": modified,
+                "scene_count": len(manifest),
+                "manifest_error": manifest_error,
+                "providers": providers,
+                "videos": [
+                    {
+                        "name": video.name,
+                        "size_bytes": video.stat().st_size,
+                        "url": (
+                            f"/api/projects/{quote(directory.name)}/files/"
+                            f"{quote(video.name)}"
+                        ),
+                    }
+                    for video in videos
+                ],
+                "files": [
+                    {
+                        "name": path.name,
+                        "size_bytes": path.stat().st_size,
+                        "url": (
+                            f"/api/projects/{quote(directory.name)}/files/"
+                            f"{quote(path.name)}"
+                        ),
+                    }
+                    for path in files
+                ],
+            })
+        return sorted(projects, key=lambda project: project["modified"], reverse=True)
 
     def log_message(self, format_string, *args):
         print(f"[studio] {self.address_string()} {format_string % args}")
@@ -85,6 +283,51 @@ class StudioHandler(BaseHTTPRequestHandler):
             document = ROOT / "docs" / name
             return self._send(200, document.read_bytes(),
                               "text/markdown; charset=utf-8")
+        if route.startswith("/project/"):
+            name = unquote(route.removeprefix("/project/"))
+            if name not in {"README.md", "example_manuscript.txt", "LICENSE"}:
+                return self._json(404, {"error": "Project reference not found."})
+            reference = ROOT / name
+            if not reference.is_file():
+                return self._json(404, {"error": "Project reference not found."})
+            return self._send(200, reference.read_bytes(),
+                              "text/plain; charset=utf-8")
+        if route == "/api/projects":
+            return self._json(200, {"projects": self._projects()})
+        if route.startswith("/api/projects/"):
+            parts = route.strip("/").split("/")
+            if len(parts) != 5 or parts[3] != "files":
+                return self._json(404, {"error": "Route not found."})
+            project_name = unquote(parts[2])
+            filename = unquote(parts[4])
+            if Path(project_name).name != project_name or Path(filename).name != filename:
+                return self._json(400, {"error": "Invalid project file path."})
+            project = (ROOT / "productions" / project_name).resolve()
+            allowed_root = (ROOT / "productions").resolve()
+            try:
+                project.relative_to(allowed_root)
+            except ValueError:
+                return self._json(403, {"error": "Project is outside the output folder."})
+            output = (project / filename).resolve()
+            try:
+                if output.parent != project:
+                    raise ValueError
+            except ValueError:
+                return self._json(400, {"error": "Invalid project file path."})
+            if output.suffix.casefold() not in {
+                ".ass", ".html", ".json", ".mp3", ".mp4", ".srt", ".wav"
+            } or not output.is_file():
+                return self._json(404, {"error": "Project file not found."})
+            content_type = mimetypes.guess_type(output.name)[0] or "application/octet-stream"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(output.stat().st_size))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with output.open("rb") as stream:
+                shutil.copyfileobj(stream, self.wfile)
+            return
         if route.startswith("/api/jobs/"):
             parts = route.strip("/").split("/")
             if len(parts) == 4 and parts[3] == "download":
@@ -171,7 +414,20 @@ class StudioHandler(BaseHTTPRequestHandler):
         if route == "/api/config":
             models = sorted(
                 path.stem for path in (ROOT / "rvc_models").glob("*.pth"))
-            return self._json(200, {"rvc_models": models})
+            return self._json(200, {
+                "rvc_models": models,
+                "providers": {
+                    "pixabay": bool(os.environ.get("PIXABAY_API_KEY", "").strip()),
+                    "pexels": bool(os.environ.get("PEXELS_API_KEY", "").strip()),
+                    "huggingface": bool(os.environ.get("HUGGINGFACE_API_KEY", "").strip()),
+                },
+                "storage": {
+                    "output": str(ROOT / "productions"),
+                    "cache": str(ROOT / ".sceneweaver-cache"),
+                },
+            })
+        if route == "/api/system":
+            return self._json(200, hardware_status())
         return self._json(404, {"error": "Route not found."})
 
     def do_POST(self):
@@ -282,7 +538,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "Music level must be between 0 and 1."})
         provider = data.get("provider", "auto")
         if not isinstance(provider, str) or provider not in {
-            "auto", "pixabay", "pexels", "none"
+            "auto", "pixabay", "pexels", "none", "local",
+            "pollinations", "huggingface",
         }:
             return self._json(400, {"error": "Select a supported footage provider."})
         device = data.get("device", "auto")
@@ -332,7 +589,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "RVC pitch must be an integer."})
         if not -24 <= rvc_pitch <= 24:
             return self._json(400, {"error": "RVC pitch must be between -24 and 24."})
-        for field in ("pixabay_key", "pexels_key"):
+        for field in ("pixabay_key", "pexels_key", "huggingface_key"):
             key = data.get(field, "")
             if not isinstance(key, str) or len(key) > 512:
                 return self._json(400, {"error": "Provider keys must be short text values."})
@@ -390,6 +647,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         for variable, field in (
             ("PIXABAY_API_KEY", "pixabay_key"),
             ("PEXELS_API_KEY", "pexels_key"),
+            ("HUGGINGFACE_API_KEY", "huggingface_key"),
         ):
             key = data.get(field)
             if isinstance(key, str) and key.strip():

@@ -61,7 +61,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--rvc-pitch", type=int, default=0)
     parser.add_argument(
         "--provider", "--media-provider",
-        choices=("auto", "pixabay", "pexels", "none"), default="auto")
+        choices=(
+            "auto", "pixabay", "pexels", "pollinations", "huggingface",
+            "local", "none",
+        ), default="auto")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument(
         "--whisper-model",

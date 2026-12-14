@@ -10,6 +10,14 @@ guided browser studio or CLI. Rendering and AI inference run on your machine.
 First use downloads model assets; optional stock searches contact Pixabay or
 Pexels and send the relevant provider your search request and API key.
 
+<p align="center">
+  <img
+    src="docs/assets/demo.gif"
+    alt="AI Video Production Studio - Product Demo"
+    width="100%"
+  />
+</p>
+
 ## Start here
 
 See [installation](docs/INSTALL.md) for Windows, macOS/Linux, and Google Colab
@@ -32,6 +40,11 @@ For automated workflows, use the [CLI guide](docs/FEATURES.md).
 - Optional RVC conversion and an Applio WAV handoff workflow.
 - HTML scene-plan preview, media manifest, and reusable local media/audio cache.
 - Local browser studio with a custom favicon and live render logs.
+- Browser studio with Home, Create Video, Projects, Open Source, and Settings
+  sections; includes hardware pre-flight and browser-local drafts.
+- Visual providers for local animated scenes, Pixabay/Pexels stock, Pollinations.ai,
+  and Hugging Face image inference. Full Colab rendering is a separate manual
+  CLI workflow; the studio does not dispatch remote render jobs.
 
 Start with [example_manuscript.txt](example_manuscript.txt). Use `[SHOT: ...]`
 for visual direction and `[PAUSE]` for a narration pause. Learn all options and
@@ -41,6 +54,20 @@ output details in the [production guide](docs/FEATURES.md).
 
 See [docs/DEVELOPING.md](docs/DEVELOPING.md) for package layout, local checks,
 and contribution/testing expectations.
+
+## Visual provider and hardware guide
+
+Open **Home** to run the hardware pre-flight check. The check reports CPU
+threads, RAM, free disk, GPU/VRAM, battery state, and a practical local-render
+classification. For weak or battery-powered systems, select a stock, lightweight
+animated, Pollinations.ai, or Hugging Face visual source; full Colab rendering
+is a separate, manually run CLI workflow described in the installation guide.
+
+In **Create Video**, choose `[SHOT: ...]` directions and `[PAUSE]` markers,
+preview the scene plan, select voice and pace, choose landscape or 9:16, and
+optionally enable music ducking or Whisper captions. Render to
+`productions/<project>/<project>.mp4`; the cache and scene manifests remain under
+`.sceneweaver-cache` and `productions/<project>/scenes`.
 
 ## License
 

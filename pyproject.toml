@@ -1,7 +1,7 @@
 [project]
 name = "sceneweaver-studio"
-version = "2.1.0"
-description = "A local manuscript-to-video production studio"
+version = "3.1.0"
+description = "Manuscript-to-video production studio with a local-first browser UI, project management, and stock or cloud visual providers"
 requires-python = ">=3.10"
 dependencies = [
   "kokoro-onnx==0.6.1",

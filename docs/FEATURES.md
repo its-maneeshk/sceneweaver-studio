@@ -47,7 +47,7 @@ python -m sceneweaver.cli MANUSCRIPT
   --music path/to/music.mp3
   --music-volume 0.12
   --visuals-dir path/to/scene-visuals
-  --provider auto|pixabay|pexels|none
+  --provider auto|pixabay|pexels|pollinations|huggingface|local|none
   --device auto|cpu|cuda
   --whisper-model tiny|base|small|medium|large-v3
 ```
@@ -57,6 +57,10 @@ transcription; `--burn-captions` burns karaoke-style highlighting into the MP4
 and also retains sidecar subtitle files. The stock `auto`
 mode tries Pixabay before Pexels. If no provider key is available or no clip
 matches, animated generated scenery is used instead.
+Pollinations and Hugging Face return generated images, which are kept in the
+media cache and animated into scene clips locally. These services receive the
+scene prompt. Google Colab is a manual CLI workflow described in
+`docs/INSTALL.md`; the local studio does not dispatch full remote render jobs.
 Burned subtitles use timed ASS karaoke highlighting and the SRT remains
 available as a sidecar. Direct RVC conversion is optional; install the `rvc`
 extra in a Python environment supported by `rvc-python`, put `.pth` and

@@ -63,6 +63,7 @@ PowerShell:
 ```powershell
 $env:PIXABAY_API_KEY = "your-key"
 $env:PEXELS_API_KEY = "your-key"
+$env:HUGGINGFACE_API_KEY = "your-token"
 ```
 
 macOS/Linux:
@@ -70,9 +71,13 @@ macOS/Linux:
 ```bash
 export PIXABAY_API_KEY="your-key"
 export PEXELS_API_KEY="your-key"
+export HUGGINGFACE_API_KEY="your-token"
 ```
 
 Without a key, SceneWeaver creates animated generated backgrounds.
+The browser studio never returns secret values; its Settings page reports only
+whether provider credentials are configured in the server environment.
+Pollinations.ai does not require a key but does send scene prompts to its service.
 
 ## Speech models
 
