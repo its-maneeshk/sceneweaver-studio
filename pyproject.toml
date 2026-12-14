@@ -1,6 +1,6 @@
 [project]
 name = "sceneweaver-studio"
-version = "5.3.0"
+version = "5.9.3"
 description = "Manuscript-to-video production studio with a local-first browser UI, project management, and stock or cloud visual providers"
 requires-python = ">=3.10"
 dependencies = [
