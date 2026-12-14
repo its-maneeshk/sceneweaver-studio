@@ -31,6 +31,16 @@ from sceneweaver.cli import main as cli_main
 
 
 class SceneWeaverCoreTests(unittest.TestCase):
+    def test_hardware_status_reports_a_stable_preflight_shape(self):
+        status = studio_server.hardware_status()
+        self.assertIn(status["classification"], {
+            "Capable",
+            "Moderate / Slower",
+            "Weak — May Slow & Heat Up",
+        })
+        self.assertGreaterEqual(status["cpu_threads"], 1)
+        self.assertIn("impact", status)
+
     def test_scene_frames_round_cumulative_boundaries_without_drift(self):
         counts = scene_frame_counts([0.3, 0.3, 0.4])
         self.assertEqual(counts, [9, 9, 12])
@@ -228,6 +238,14 @@ class SceneWeaverCoreTests(unittest.TestCase):
 
 
 class MediaProviderTests(unittest.TestCase):
+    def test_cloud_providers_are_supported_by_provider_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(media, "_cloud_image", return_value=None):
+                self.assertIsNone(media.search_stock_cue(
+                    "mountain", Path(directory), provider="pollinations"))
+                self.assertIsNone(media.search_stock_cue(
+                    "mountain", Path(directory), provider="huggingface"))
+
     @patch.dict("os.environ", {"PIXABAY_API_KEY": "", "PEXELS_API_KEY": ""})
     def test_auto_provider_uses_generated_fallback_without_keys(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -455,11 +473,18 @@ class LocalStudioRoutesTests(unittest.TestCase):
         status, _, content = self.request("GET", "/")
         self.assertEqual(status, 200)
         self.assertIn(b"SceneWeaver", content)
+        self.assertIn(b'data-tab="projects"', content)
+        self.assertIn(b'data-tab="settings"', content)
+        self.assertIn(b"Your ideas, shaped into a story worth watching.", content)
+        self.assertNotIn(b'id="pixabay-key"', content)
         self.assertIn(b'rel="icon"', content)
         status, content_type, content = self.request("GET", "/favicon.svg")
         self.assertEqual(status, 200)
         self.assertEqual(content_type, "image/svg+xml")
         self.assertIn(b"<svg", content)
+        status, _, content = self.request("GET", "/project/example_manuscript.txt")
+        self.assertEqual(status, 200)
+        self.assertIn(b"[SHOT:", content)
 
     def test_preview_api_returns_parsed_beats(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -488,6 +513,39 @@ class LocalStudioRoutesTests(unittest.TestCase):
         status, _, content = self.request("GET", "/api/config")
         self.assertEqual(status, 200)
         self.assertIn(b'"rvc_models"', content)
+        config = json.loads(content)
+        self.assertIn("providers", config)
+        self.assertFalse(any("key" in key.casefold() for key in config))
+        self.assertNotIn("api_key", content.decode("utf-8").casefold())
+
+    def test_projects_api_lists_existing_outputs_and_scoped_video(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "productions" / "sample-project"
+            output.mkdir(parents=True)
+            video = output / "sample.mp4"
+            video.write_bytes(b"video-data")
+            (output / "picture-track.mp4").write_bytes(b"intermediate-video")
+            (output / "media_manifest.json").write_text(
+                json.dumps([{"beat": 1, "provider": "generated"}]),
+                encoding="utf-8",
+            )
+            with patch.object(studio_server, "ROOT", root):
+                status, _, content = self.request("GET", "/api/projects")
+                self.assertEqual(status, 200)
+                project = json.loads(content)["projects"][0]
+                self.assertEqual(project["title"], "sample-project")
+                self.assertEqual(project["providers"], {"generated": 1})
+                self.assertEqual(project["videos"][0]["name"], "sample.mp4")
+                self.assertEqual(len(project["videos"]), 1)
+                status, content_type, content = self.request(
+                    "GET", project["videos"][0]["url"])
+                self.assertEqual(status, 200)
+                self.assertEqual(content_type, "video/mp4")
+                self.assertEqual(content, b"video-data")
+                status, _, _ = self.request(
+                    "GET", "/api/projects/sample-project/files/../README.md")
+                self.assertNotEqual(status, 200)
 
     def test_render_requires_narration_wav_for_nepali(self):
         body = json.dumps({

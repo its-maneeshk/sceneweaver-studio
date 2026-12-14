@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
 def _request_json(url: str, headers: dict[str, str] | None = None) -> dict:
@@ -167,11 +167,73 @@ def _pexels(cue: str, cache: Path, vertical: bool = False) -> Path | None:
     return None
 
 
+def _cloud_image(cue: str, cache: Path, provider: str,
+                 vertical: bool = False) -> Path | None:
+    """Download a free-tier generated image and retain it in the media cache."""
+    import urllib.parse
+
+    if provider == "pollinations":
+        width, height = (768, 1344) if vertical else (1344, 768)
+        prompt = urllib.parse.quote(f"{cue}, clean cinematic composition")
+        url = (
+            f"https://image.pollinations.ai/prompt/{prompt}"
+            f"?width={width}&height={height}&nologo=true&enhance=true"
+        )
+        asset = cache / "cloud" / "pollinations" / (
+            hashlib.sha256(
+                f"{provider}\0{cue}\0{width}\0{height}".encode()
+            ).hexdigest() + ".jpg"
+        )
+        try:
+            return _download(url, asset)
+        except (OSError, ValueError, TimeoutError):
+            return None
+
+    if provider == "huggingface":
+        token = os.environ.get("HUGGINGFACE_API_KEY", "").strip()
+        model = os.environ.get(
+            "HUGGINGFACE_IMAGE_MODEL",
+            "black-forest-labs/FLUX.1-schnell",
+        ).strip()
+        width, height = (576, 1024) if vertical else (1024, 576)
+        request = Request(
+            f"https://router.huggingface.co/hf-inference/models/{model}",
+            data=json.dumps({"inputs": cue}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "image/png",
+                **({"Authorization": f"Bearer {token}"} if token else {}),
+            },
+            method="POST",
+        )
+        asset = cache / "cloud" / "huggingface" / (
+            hashlib.sha256(
+                f"{provider}\0{cue}\0{width}\0{height}".encode()
+            ).hexdigest() + ".png"
+        )
+        asset.parent.mkdir(parents=True, exist_ok=True)
+        if asset.exists() and asset.stat().st_size:
+            return asset
+        try:
+            with urlopen(request, timeout=90) as response:
+                data = response.read()
+            if not data:
+                return None
+            asset.write_bytes(data)
+            return asset
+        except (OSError, ValueError, TimeoutError):
+            return None
+    return None
+
+
 def search_stock_cue(
     direction: str, cache: Path, provider: str = "auto", vertical: bool = False,
 ) -> Path | None:
     """Find a stock clip, preferring Pixabay before Pexels in automatic mode."""
-    if provider not in {"pixabay", "pexels", "auto", "none"}:
+    if provider not in {
+        "pixabay", "pexels", "auto", "none", "local", "pollinations",
+        "huggingface",
+    }:
         raise ValueError(f"Unknown stock provider: {provider}")
     pixabay_search = lambda cue, root: _pixabay(cue, root, vertical)
     pexels_search = lambda cue, root: _pexels(cue, root, vertical)
@@ -180,6 +242,11 @@ def search_stock_cue(
         "pexels": (pexels_search,),
         "auto": (pixabay_search, pexels_search),
         "none": (),
+        "local": (),
+        "pollinations": (lambda cue, root: _cloud_image(
+            cue, root, "pollinations", vertical),),
+        "huggingface": (lambda cue, root: _cloud_image(
+            cue, root, "huggingface", vertical),),
     }[provider]
     errors = []
     for search in providers:
