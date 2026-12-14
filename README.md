@@ -10,6 +10,14 @@ guided browser studio or CLI. Rendering and AI inference run on your machine.
 First use downloads model assets; optional stock searches contact Pixabay or
 Pexels and send the relevant provider your search request and API key.
 
+<p align="center">
+  <img
+    src="docs/assets/demo.gif"
+    alt="AI Video Production Studio - Product Demo"
+    width="100%"
+  />
+</p>
+
 ## Start here
 
 See [installation](docs/INSTALL.md) for Windows, macOS/Linux, and Google Colab
