@@ -46,6 +46,7 @@ python -m sceneweaver.cli MANUSCRIPT
   --voiceover path/to/applio-converted.wav
   --rvc-model narrator-name
   --rvc-pitch 0
+  --rvc-index-rate 0.66
   --music path/to/music.mp3
   --music-volume 0.12
   --visuals-dir path/to/scene-visuals
@@ -83,7 +84,10 @@ resolution and safe margins; the SRT remains available as a sidecar. Shot and
 pause manuscript markers are excluded from caption text. Direct RVC conversion
 is optional; install the `rvc` extra in a Python environment supported by
 `rvc-python`, put `.pth` and matching `.index` voice models under `rvc_models/`,
-then select `--rvc-model`.
+then select `--rvc-model`. `--rvc-index-rate` controls how strongly the matching
+retrieval index influences the converted voice (0 is mild, 1 is strong; default
+0.66). This setting has limited effect without a matching `.index` file, and
+the best value depends on the voice model.
 For the Applio round trip, run once with `--narration-only`, convert the
 resulting narration WAV externally, then render the converted audio with
 `--voiceover path/to/converted.wav`.
@@ -137,6 +141,9 @@ The studio reports elapsed time and a live, stage-weighted ETA for voicing,
 Whisper transcription, footage, and muxing. Completed production files,
 including the storyboard/production plan, narration WAV, subtitles, manifest,
 and MP4, are available in the Finished files dock.
+
+For complete Colab renders using your own Hindi narration script, video
+backgrounds, and music, see the [Colab workflows](COLAB_WORKFLOWS.md).
 
 ## Outputs
 

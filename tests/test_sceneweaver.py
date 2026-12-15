@@ -157,20 +157,22 @@ class SceneWeaverCoreTests(unittest.TestCase):
             source = root / "input.wav"
             source.write_bytes(b"input")
             devices = []
+            index_rates = []
 
             class FakeRVCInference:
                 def __init__(self, models_dir, device):
                     devices.append(device)
-                    if device == "cuda":
-                        raise RuntimeError("CUDA out of memory")
+                    self.device = device
 
                 def load_model(self, model):
                     pass
 
                 def set_params(self, **kwargs):
-                    pass
+                    index_rates.append(kwargs["index_rate"])
 
                 def infer_file(self, input_path, output_path):
+                    if self.device == "cuda":
+                        raise RuntimeError("CUDA out of memory")
                     Path(output_path).write_bytes(b"converted")
 
             infer = ModuleType("rvc_python.infer")
@@ -182,9 +184,22 @@ class SceneWeaverCoreTests(unittest.TestCase):
                 "rvc_python.infer": infer,
             }):
                 result = RVCConverter(models).convert(
-                    source, root / "converted.wav", "voice", 0, "cuda")
+                    source, root / "converted.wav", "voice", 0, "cuda",
+                    index_rate=0.35)
             self.assertEqual(devices, ["cuda", "cpu"])
+            self.assertEqual(index_rates, [0.35, 0.35])
             self.assertEqual(result.read_bytes(), b"converted")
+
+    def test_rvc_index_rate_must_be_between_zero_and_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            models = root / "models"
+            models.mkdir()
+            (models / "voice.pth").touch()
+            with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+                RVCConverter(models).convert(
+                    root / "input.wav", root / "output.wav", "voice", 0,
+                    index_rate=1.1)
 
     def test_cache_cleanup_removes_cache_only_and_reports_size(self):
         with tempfile.TemporaryDirectory() as directory:

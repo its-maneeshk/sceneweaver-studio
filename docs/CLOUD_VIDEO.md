@@ -8,6 +8,10 @@ scene manifest/cache, and assemble the final MP4. For text-to-video generation,
 run the provided notebook separately on a Colab GPU, then import its numbered
 MP4 clips as local scene media.
 
+For a complete Hindi narration render from your own video and background music,
+use the separate [Colab workflows](COLAB_WORKFLOWS.md); this notebook only
+generates silent Wan/LTX visual clips.
+
 Use Google Colab (or another GPU notebook/worker you control) when you need
 high-quality animated visuals from shot directions and the local computer is
 constrained. The notebook supports:

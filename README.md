@@ -49,6 +49,9 @@ For automated workflows, use the [CLI guide](docs/FEATURES.md).
   and Hugging Face image inference. An optional [Colab notebook](notebooks/sceneweaver_cloud_video.ipynb)
   generates per-shot Wan 2.1 or LTX-Video clips for manual import; the studio
   does not dispatch cloud jobs.
+- Colab notebooks for complete Hindi video renders from your own footage and
+  music, including a batch workflow for multiple scenarios:
+  [Colab guide](docs/COLAB_WORKFLOWS.md).
 
 Start with [example_manuscript.txt](example_manuscript.txt). Use `[SHOT: ...]`
 for visual direction and `[PAUSE]` for a narration pause. Learn all options and

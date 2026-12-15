@@ -68,6 +68,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--rvc-model", help="convert Kokoro narration with this rvc_models/*.pth")
     parser.add_argument("--rvc-pitch", type=int, default=0)
     parser.add_argument(
+        "--rvc-index-rate",
+        type=float,
+        default=0.66,
+        help="RVC index influence from 0 (mild) to 1 (strong); requires a matching .index file",
+    )
+    parser.add_argument(
         "--provider", "--media-provider",
         choices=(
             "auto", "pixabay", "pexels", "pollinations", "huggingface",
@@ -112,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
             )
     if not -24 <= args.rvc_pitch <= 24:
         raise SystemExit("--rvc-pitch must be between -24 and 24.")
+    if not 0 <= args.rvc_index_rate <= 1:
+        raise SystemExit("--rvc-index-rate must be between 0 and 1.")
     source = Path(args.manuscript).resolve()
     plan = interpret_manuscript(source.read_text(encoding="utf-8"))
     if not plan.beats:
@@ -160,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
             args.rvc_model,
             args.rvc_pitch,
             args.device,
+            args.rvc_index_rate,
         )
         report_progress("converting", 1, 1, phase="complete",
                         started_at=conversion_started)

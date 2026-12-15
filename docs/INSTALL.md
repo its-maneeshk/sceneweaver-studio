@@ -98,6 +98,12 @@ can be redirected with `HF_HOME`.
 
 ## Google Colab
 
+For an end-to-end Hindi video using uploaded footage and background music, or
+to render several projects from Google Drive, start with the
+[SceneWeaver Colab workflows](COLAB_WORKFLOWS.md). Those notebooks clone this
+repository, install its dependencies, and provide optional mild/strong RVC
+index-influence settings when you supply your own compatible RVC model.
+
 For high-quality text-to-video clips from `[SHOT: ...]` directions, use the
 separate [Wan 2.1 / LTX-Video Colab notebook and clip handoff guide](CLOUD_VIDEO.md).
 The notebook generates scene clips only; the Studio does not dispatch cloud
