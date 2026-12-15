@@ -84,8 +84,9 @@ class Narrator:
             raise ValueError(f"Voice '{voice}' is not available for {language}.")
         text = "\n".join(segments)
         stage_started = time.monotonic()
+        cache_version = "v4-hindi-phrases" if language == "hi" else "v3"
         fingerprint = hashlib.sha256(
-            f"scene-segments-v3\0{text}\0{voice}\0{pace}\0{language}".encode("utf-8")
+            f"scene-segments-{cache_version}\0{text}\0{voice}\0{pace}\0{language}".encode("utf-8")
         ).hexdigest()
         cached = cache / "voice" / f"{fingerprint}.wav" if cache else None
         if cached and cached.is_file():
@@ -114,8 +115,8 @@ class Narrator:
             "voicing", 0, len(segments), phase="started", started_at=stage_started)
         engine = self.load()
         has_timings = getattr(engine, "has_timings", False)
-        continuous_synthesis = has_timings is True
-        if has_timings is False:
+        continuous_synthesis = has_timings is True and language != "hi"
+        if has_timings is False and language != "hi":
             print(
                 "[narration] This Kokoro export lacks timing data; using "
                 "standard phrase synthesis. Refresh model assets for "
@@ -138,9 +139,16 @@ class Narrator:
             segment_frames = []
             passages = re.split(r"\[PAUSE\]", segment, flags=re.I)
             for passage_index, passage in enumerate(passages):
-                if passage.strip():
+                sentences = (
+                    re.split(r"(?<=[.!?।॥])\s+", passage.strip())
+                    if language == "hi"
+                    else [passage.strip()]
+                )
+                for sentence in sentences:
+                    if not sentence:
+                        continue
                     samples, sample_rate = engine.create(
-                        passage.strip(),
+                        sentence,
                         voice=voice,
                         speed=pace,
                         lang=lang_code,

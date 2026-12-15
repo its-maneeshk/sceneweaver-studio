@@ -46,6 +46,10 @@ ASS_BASE_TEXT_COLOR = "&H00F8F5EE&"
 ASS_ACTIVE_WORD_COLOR = "&H0000D4FF&"
 ASS_OUTLINE_COLOR = "&H990B1017"
 ASS_SHADOW_COLOR = "&H7D111820"
+HINDI_TRANSCRIPTION_PROMPT = (
+    "Transcribe in Hindi. Write Hindi words in Devanagari script. "
+    "Keep English names and acronyms in Latin script."
+)
 
 
 def caption_style_values(vertical: bool, preset: str = "clean") -> dict:
@@ -121,6 +125,9 @@ class SubtitleWriter:
         transcribe_options = {"word_timestamps": True}
         if language is not None:
             transcribe_options["language"] = language
+        if language == "hi":
+            transcribe_options["initial_prompt"] = HINDI_TRANSCRIPTION_PROMPT
+
         def transcribe_words(model_device: str):
             model = WhisperModel(
                 self.model_name,

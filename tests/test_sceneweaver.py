@@ -258,6 +258,7 @@ class SceneWeaverCoreTests(unittest.TestCase):
     def test_narrator_returns_measured_duration_for_each_scene(self):
         narrator = speech.Narrator(Path("."))
         engine = Mock()
+        engine.has_timings = True
         engine.create.side_effect = [
             (speech.np.ones(240, dtype=speech.np.float32), 24000),
             (speech.np.ones(480, dtype=speech.np.float32), 24000),
@@ -276,7 +277,7 @@ class SceneWeaverCoreTests(unittest.TestCase):
             self.assertAlmostEqual(segment_durations[0], 0.01, places=2)
             self.assertAlmostEqual(segment_durations[1], 0.44, places=2)
             self.assertTrue(all(
-                call.kwargs["continuous"] is False
+                call.kwargs["continuous"] is True
                 for call in engine.create.call_args_list
             ))
 
@@ -292,9 +293,16 @@ class SceneWeaverCoreTests(unittest.TestCase):
                 narrator.narrate_segments(
                     ["नमस्ते। आप कैसे हैं?"], target, "hf_alpha", 1.0,
                     language="hi")
-            engine.create.assert_called_once_with(
-                "नमस्ते। आप कैसे हैं?", voice="hf_alpha", speed=1.0,
-                lang="hi", continuous=True)
+            self.assertEqual(engine.create.call_count, 2)
+            self.assertEqual(
+                [call.args[0] for call in engine.create.call_args_list],
+                ["नमस्ते।", "आप कैसे हैं?"],
+            )
+            self.assertTrue(all(
+                call.kwargs["lang"] == "hi" and
+                call.kwargs["continuous"] is False
+                for call in engine.create.call_args_list
+            ))
             self.assertTrue(target.is_file())
 
     def test_narrator_rejects_languages_without_local_tts(self):
@@ -356,6 +364,36 @@ class SceneWeaverCoreTests(unittest.TestCase):
             self.assertEqual(result, 0)
             self.assertIn("Production:", output)
             self.assertIn("नमस्ते.mp4", output)
+
+    def test_cli_removes_generated_narration_after_successful_render(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "story.txt"
+            script.write_text("TITLE: Cleanup Smoke\nA short story.", encoding="utf-8")
+            output = root / "output" / "Cleanup-Smoke" / "Cleanup Smoke.mp4"
+            output.parent.mkdir(parents=True)
+            output.write_bytes(b"rendered video")
+
+            def create_narration(_segments, target, *_args, **_kwargs):
+                target.write_bytes(b"generated narration")
+                return 1.0, [1.0]
+
+            with patch(
+                "sceneweaver.cli.Narrator.narrate_segments",
+                side_effect=create_narration,
+            ), patch("sceneweaver.cli.FilmBuilder") as film_builder:
+                film_builder.return_value.build.return_value = output
+                result = cli_main([
+                    str(script),
+                    "--output", str(root / "output"),
+                    "--cache", str(root / "cache"),
+                    "--no-captions",
+                    "--provider", "none",
+                ])
+
+            self.assertEqual(result, 0)
+            self.assertTrue(output.is_file())
+            self.assertFalse((output.parent / "narration.wav").exists())
 
     def test_subtitle_timestamp(self):
         self.assertEqual(stamp(3661.234), "01:01:01,234")
@@ -502,7 +540,14 @@ class SceneWeaverCoreTests(unittest.TestCase):
             self.assertTrue(result.with_suffix(".ass").is_file())
             self.assertIn("नमस्ते", result.read_text(encoding="utf-8"))
             transcribe.assert_called_once_with(
-                str(voice_track), word_timestamps=True, language="hi")
+                str(voice_track),
+                word_timestamps=True,
+                language="hi",
+                initial_prompt=(
+                    "Transcribe in Hindi. Write Hindi words in Devanagari "
+                    "script. Keep English names and acronyms in Latin script."
+                ),
+            )
 
 
 class MediaProviderTests(unittest.TestCase):
@@ -673,6 +718,12 @@ class FilmRenderSmokeTests(unittest.TestCase):
                 stream.setsampwidth(2)
                 stream.setframerate(24000)
                 stream.writeframes(b"\0\0" * 24000)
+            subtitles = root / "captions.srt"
+            subtitles.write_text(
+                "1\n00:00:00,000 --> 00:00:00,800\nHello.\n",
+                encoding="utf-8",
+            )
+            subtitles.with_suffix(".ass").write_text("Styled captions", encoding="utf-8")
             plan = ProductionPlan("Render Smoke", [Beat("calm landscape", "Hello.")])
             output = FilmBuilder(root, ffmpeg=ffmpeg).build(
                 plan,
@@ -680,9 +731,14 @@ class FilmRenderSmokeTests(unittest.TestCase):
                 root / "cache",
                 provider="none",
                 voice_track=audio,
+                subtitles=subtitles,
             )
             self.assertTrue(output.is_file())
             self.assertGreater(output.stat().st_size, 1000)
+            self.assertTrue((output.parent / "Render Smoke.srt").is_file())
+            self.assertFalse((output.parent / "Render Smoke.ass").exists())
+            self.assertFalse((output.parent / "picture-track.mp4").exists())
+            self.assertFalse((output.parent / "timeline.txt").exists())
 
     def test_music_mix_and_burned_subtitle_render(self):
         try:
@@ -737,8 +793,11 @@ class FilmRenderSmokeTests(unittest.TestCase):
                         caption_style=caption_style,
                     )
                     self.assertTrue(output.is_file())
-                    self.assertTrue((output.parent / "mixed-audio.wav").is_file())
+                    self.assertFalse((output.parent / "mixed-audio.wav").exists())
+                    self.assertFalse((output.parent / "picture-track.mp4").exists())
+                    self.assertFalse((output.parent / "timeline.txt").exists())
                     self.assertTrue((output.parent / f"{title}.srt").is_file())
+                    self.assertTrue((output.parent / f"{title}.ass").is_file())
                     frames = imageio_ffmpeg.read_frames(str(output))
                     metadata = next(frames)
                     frames.close()
@@ -798,7 +857,9 @@ class FilmRenderSmokeTests(unittest.TestCase):
             ])
             self.assertEqual(result, 0)
             self.assertTrue((root / "output" / "CLI-Smoke" / "CLI Smoke.mp4").is_file())
-            self.assertTrue((root / "output" / "CLI-Smoke" / "storyboard.html").is_file())
+            self.assertTrue(audio.is_file())
+            self.assertTrue((root / "output" / "CLI-Smoke" / "production-plan.html").is_file())
+            self.assertFalse((root / "output" / "CLI-Smoke" / "storyboard.html").exists())
             self.assertFalse((stale_captions / "external.srt").exists())
             self.assertFalse((stale_project / "CLI Smoke.srt").exists())
 
@@ -865,7 +926,11 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertIn(b"SceneWeaver", content)
         self.assertIn(b'data-tab="projects"', content)
         self.assertIn(b'data-tab="settings"', content)
-        self.assertIn(b"Your ideas, shaped into a story worth watching.", content)
+        self.assertIn(b"What will you create?", content)
+        self.assertIn(b"v5.9.3", content)
+        self.assertIn(b'id="home-project-list"', content)
+        self.assertIn(b'id="home-process-title"', content)
+        self.assertIn(b"Recent videos", content)
         self.assertIn(b'id="cloud-workflow"', content)
         self.assertIn(b'value="colab-wan" selected', content)
         self.assertIn(b"Google Colab", content)
@@ -874,9 +939,9 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertIn(b'id="pexels-key"', content)
         self.assertIn(b'id="local-visuals-config" hidden', content)
         self.assertIn(b'$("local-visuals-config").hidden=provider!=="local"', content)
-        self.assertIn(b'value="none" selected>Simple visuals', content)
+        self.assertIn(b'value="none" selected>Animated scenes', content)
         self.assertIn(b'id="cancel-render" hidden', content)
-        self.assertIn(b'Burn into MP4 (off by default)', content)
+        self.assertIn(b'Burn captions into video', content)
         self.assertIn(b'rel="icon"', content)
         status, content_type, content = self.request("GET", "/favicon.svg")
         self.assertEqual(status, 200)

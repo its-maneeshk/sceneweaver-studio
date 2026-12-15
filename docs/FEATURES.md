@@ -100,8 +100,17 @@ to `af_heart`, Kokoro's highest-rated English voice. Narration is synthesized
 as complete pause-delimited phrases rather than resetting for every sentence.
 Continuous prosody is enabled when the installed model export supports timing
 outputs; older model files remain usable with standard phrase synthesis.
+Hindi narration uses sentence-sized synthesis batches rather than continuous
+windows, while retaining the Hindi voice and phonemizer settings.
 The selected language is also passed to Whisper for captions, reducing Hindi
-speech being auto-detected as Urdu.
+speech being auto-detected as Urdu. Hindi transcription also receives a prompt
+to write Hindi in Devanagari and preserve English names in Latin script. This
+guidance improves script selection but cannot guarantee perfect recognition;
+review the SRT before publishing.
+The bundled local Hindi Kokoro voices may sound synthetic, especially around
+English names or acronyms. For polished Hindi narration, provide a clean Hindi
+WAV through `--voiceover` or the Studio's existing narration WAV field. Write
+acronyms phonetically in Devanagari when relying on local synthesis.
 
 ## Local visuals and timing
 
@@ -138,12 +147,9 @@ productions/
 └── The-Quiet-Power-of-Small-Habits/
     ├── The Quiet Power of Small Habits.mp4
     ├── The Quiet Power of Small Habits.srt
-    ├── The Quiet Power of Small Habits.ass
+    ├── The Quiet Power of Small Habits.ass (if captions are burned)
     ├── production-plan.html
-    ├── storyboard.html (download-friendly alias)
     ├── media_manifest.json
-    ├── narration.wav
-    ├── mixed-audio.wav (if music was selected)
     └── scenes/
 ```
 
@@ -152,6 +158,13 @@ clips and deterministic narration WAVs are reused from the cache directory.
 The media manifest lists whether each beat used generated scenery or a
 provider asset. Review stock-media attribution and provider licensing before
 publishing.
+
+After a successful render, generated narration/conversion WAVs and temporary
+audio-mix, picture-track, and timeline files are removed; failed renders keep
+their intermediates for diagnostics. User-supplied voiceover files are never
+deleted, and `--narration-only` keeps its WAV output. Scene clips and manifests
+remain available for reuse and attribution. The MP4 contains AAC audio; no
+separate MP3 is generated.
 
 The CLI also accepts the prior project's familiar option aliases, including
 `--outdir`, `--speed`, `--shorts`, `--media-provider`, `--cache-dir`,

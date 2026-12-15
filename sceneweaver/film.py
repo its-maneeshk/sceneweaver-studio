@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import wave
 from pathlib import Path
@@ -115,6 +116,17 @@ def scene_frame_counts(durations: Sequence[float], fps: int = 30) -> list[int]:
 def safe_video_name(title: str) -> str:
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title).strip().rstrip(".")
     return name[:120] or "SceneWeaver"
+
+
+def cleanup_intermediate_files(paths: Sequence[Path]) -> None:
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as error:
+            print(
+                f"[cleanup] Could not remove intermediate file {path}: {error}",
+                file=sys.stderr,
+            )
 
 
 class FilmBuilder:
@@ -452,9 +464,13 @@ class FilmBuilder:
         if subtitles and subtitles.is_file():
             shutil.copyfile(subtitles, destination / f"{self.safe_name(plan.title)}.srt")
             ass_file = subtitles.with_suffix(".ass")
-            if ass_file.is_file():
+            if burn_subtitles and ass_file.is_file():
                 shutil.copyfile(
                     ass_file, destination / f"{self.safe_name(plan.title)}.ass")
+        intermediates = [picture, destination / "timeline.txt"]
+        if final_audio != voice_track:
+            intermediates.append(final_audio)
+        cleanup_intermediate_files(intermediates)
         return output
 
     def _mix_audio(self, voice: Path, destination: Path, *,

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#394241">
-  <title>SceneWeaver Studio</title>
+  <meta name="theme-color" content="#141a2b">
+  <title>SceneWeaver Studio · v5.9.3</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
     :root{color-scheme:light;--ink:#293230;--muted:#68716e;--paper:#ebe9e0;
@@ -230,6 +230,12 @@
     .settings-card h2{margin-bottom:5px}
     .settings-actions{display:flex;align-items:center;gap:10px;margin-top:14px}
     .settings-status{font-size:11px;color:var(--muted)}
+    .storage-group .group-title{margin-bottom:10px}
+    .storage-locations{display:grid;gap:8px;margin-top:8px}
+    .storage-locations .note{margin:0;line-height:1.55;overflow-wrap:anywhere}
+    .storage-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .storage-actions button{white-space:normal}
+    .storage-status{margin:10px 0 0}
     .provider-status{display:grid;gap:8px;margin-top:12px}
     .provider-status div{display:flex;justify-content:space-between;gap:10px;
       border-bottom:1px dashed var(--line);padding:7px 0;font-size:11px}
@@ -291,127 +297,445 @@
       .feature-grid,.mode-grid,.settings-grid{grid-template-columns:1fr}
       .hero-art{min-height:230px}
     }
+    :root{color-scheme:light;--ink:#182230;--muted:#667085;--paper:#f4f6fb;
+      --panel:#fff;--line:#e4e8f0;--accent:#5b5bd6;--signal:#ed9b42;
+      --navy:#141a2b;--soft:#f4f5fa;--shadow:0 10px 30px #1822300b}
+    body{background:var(--paper);color:var(--ink)}
+    .topbar{background:var(--navy);box-shadow:0 4px 18px #10172a24}
+    .brand{gap:12px}
+    .brand img{width:40px;height:40px}
+    .brand strong{font-size:17px}
+    .brand small{color:#aeb8cc;letter-spacing:.08em}
+    .version-badge{display:inline-flex;align-items:center;margin-left:8px;padding:4px 8px;
+      border:1px solid #ffffff30;border-radius:7px;background:#ffffff10;color:#e2e8f5;
+      font-size:10px;font-weight:750;letter-spacing:.04em}
+    .project,.clock{border-color:#ffffff20}
+    button{border-radius:9px;padding:10px 14px;transition:transform .16s ease,
+      box-shadow .16s ease,background-color .16s ease}
+    button:hover:not(:disabled){filter:none;transform:translateY(-1px);
+      box-shadow:0 5px 14px #18223018}
+    button:focus-visible,a:focus-visible,summary:focus-visible{
+      outline:3px solid #8585ed;outline-offset:3px}
+    .primary{background:#5b5bd6;color:#fff}
+    .primary:hover:not(:disabled){background:#4949c4}
+    .secondary{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+    .danger{background:#c64e5b;color:#fff;border:1px solid #b64250}
+    .topbar .secondary{background:#ffffff12;color:#f7f8fc;border-color:#ffffff25}
+    .tabbar{background:#fff;border-bottom:1px solid var(--line)}
+    .tab{border-radius:8px;color:#667085}
+    .tab:hover{background:#f2f2ff;color:var(--ink)}
+    .tab.active{background:#eeeeff;border-color:#d8d8ff;color:#4d4dc4}
+    main{max-width:1500px;padding:28px 32px 24px}
+    .home-grid{align-items:start}
+    .section-head h1{font-size:20px;letter-spacing:-.03em}
+    .section-head h2{font-size:17px}
+    .hint{font-size:12px}
+    label{font-size:12px}
+    .note{font-size:11px}
+    .feature h3{font-size:14px}
+    .feature p,.scene-copy{font-size:12px}
+    .project-meta{font-size:11px}
+    textarea{font-size:14px}
+    .tabbar{scrollbar-width:none}
+    .tabbar::-webkit-scrollbar{display:none}
+    .card,.project-card,.feature,.mode-card,details{border:1px solid var(--line);
+      border-radius:14px;background-color:var(--panel);background-image:none;
+      box-shadow:var(--shadow)}
+    .card{border-color:var(--line)}
+    .editor,.inspector,.storyboard,.hardware,.settings-card{padding:20px}
+    .inspector{top:92px}
+    textarea,input[type=text],input[type=password],select{border:1px solid #d9deea;
+      border-radius:8px;background:#fff;color:var(--ink)}
+    textarea{background:#fbfcfe;color:var(--ink)}
+    textarea:focus,input:focus,select:focus{border-color:var(--accent);
+      box-shadow:0 0 0 3px #5b5bd620}
+    .scene,.provider-card,.metric,.check-grid label,.repo-list a,.provider-config{
+      border:1px solid var(--line);border-radius:9px;background:var(--soft)}
+    .scene-copy,.hero p,.landing-hero p,.cloud-notice p{color:#566174}
+    .group{border-color:var(--line)}
+    .group-title,.eyebrow{color:#5555c5}
+    .landing-hero{border:0;border-radius:18px;background:
+      radial-gradient(ellipse at 84% 12%,#7878ff35,transparent 38%),
+      linear-gradient(115deg,#171d35,#252b4c 68%,#303666);
+      box-shadow:0 18px 44px #1d234326}
+    .landing-hero .eyebrow{color:#a9b5ff}
+    .landing-hero h1{max-width:650px;color:#fff;letter-spacing:-.055em}
+    .landing-hero p{color:#d0d5e6}
+    .landing-hero .secondary{background:#ffffff12;border-color:#ffffff50;color:#fff}
+    .hero-art{border:1px solid #ffffff24;border-radius:13px;
+      background-color:#202746;background-image:
+      linear-gradient(#b8c0ff12 1px,transparent 1px),
+      linear-gradient(90deg,#b8c0ff12 1px,transparent 1px)}
+    .workflow-card{border:1px solid #e2e5f1;border-radius:9px;background:#fff;
+      box-shadow:0 12px 30px #0e13242b}
+    .feature,.mode-card{border-radius:12px;box-shadow:none}
+    .feature:hover,.mode-card:hover,.project-card:hover{border-color:#c2c2f3;
+      box-shadow:0 12px 28px #24245a12}
+    .feature .feature-index{color:#5555c5}
+    .cloud-notice{border:1px solid #f0dfc7;border-left:3px solid #dd9950;
+      border-radius:9px;background:#fff9f0}
+    .cloud-notice strong{color:#80531e}
+    .status-badge{border-color:#d7e5dc;border-radius:999px;background:#edf8f1;color:#28613e}
+    .status-badge.weak{background:#fff1e9;border-color:#f3c6a9;color:#914925}
+    .status-badge.moderate{background:#fff8df;border-color:#ebd98a;color:#69571b}
+    .progress-track{background:#e8eaf2}
+    .progress-bar{background:linear-gradient(90deg,#5b5bd6,#8585ed)}
+    .file-link{border-color:var(--line);border-radius:8px;color:#4d4dc4;background:#f7f7ff}
+    .file-link:hover{border-color:#b8b8ec;background:#eeeeff}
+    footer{padding-top:14px}
+    .theme-dark{color-scheme:dark;--ink:#edf0f7;--muted:#aab3c4;--paper:#111521;
+      --panel:#1b2030;--line:#30384b;--accent:#a4a4ff;--signal:#efad68;
+      --navy:#0c101c;--soft:#23293a;--shadow:0 10px 30px #00000024}
+    .theme-dark body{background:var(--paper)}
+    .theme-dark .tabbar{background:#171c2a;border-color:var(--line)}
+    .theme-dark .card,.theme-dark details,.theme-dark .feature,.theme-dark .mode-card,
+    .theme-dark .project-card,.theme-dark .settings-card{background-color:var(--panel);
+      background-image:none;border-color:var(--line)}
+    .theme-dark .scene,.theme-dark .provider-card,.theme-dark .metric,
+    .theme-dark .check-grid label,.theme-dark .repo-list a,.theme-dark .provider-config{
+      background:var(--soft);border-color:var(--line);color:var(--ink)}
+    .theme-dark textarea,.theme-dark input[type=text],.theme-dark input[type=password],
+    .theme-dark select{background:#151a27;border-color:var(--line);color:var(--ink)}
+    .theme-dark .scene-copy,.theme-dark .hero p,.theme-dark .landing-hero p,
+    .theme-dark .cloud-notice p,.theme-dark label{color:#c6ccda}
+    .theme-dark .landing-hero{background:radial-gradient(ellipse at 84% 12%,#7878ff25,transparent 38%),
+      linear-gradient(115deg,#171d35,#252b4c 68%,#303666)}
+    .theme-dark .landing-hero .eyebrow{color:#b9c1ff}
+    .theme-dark .hero-art{background-color:#202746;border-color:#424b70}
+    .theme-dark .workflow-card{background:#29314e;border-color:#454d6d;color:#f3f4fa}
+    .theme-dark .cloud-notice{background:#30271e;border-color:#765b3c}
+    .theme-dark .cloud-notice strong{color:#e8bd92}
+    .theme-dark .status-badge{background:#203a2b;border-color:#3d6548;color:#b8dfc7}
+    .theme-dark .status-badge.weak{background:#3a2b20;border-color:#76553b;color:#f0be91}
+    .theme-dark .status-badge.moderate{background:#393522;border-color:#706642;color:#e4d99e}
+    .theme-dark .progress-track{background:#30384b}
+    .theme-dark .file-link{background:#232941;color:#c5c5ff;border-color:#42486e}
+    .theme-dark .file-link:hover{background:#2b3150;border-color:#6267a5}
+    .theme-dark .version-badge{color:#e2e8f5}
+    .topbar{display:flex;gap:18px;min-height:68px;padding:10px 24px}
+    .brand{gap:9px;flex:none}
+    .brand img{width:36px;height:36px}
+    .brand strong{font-size:16px}
+    .version-badge{margin-left:3px}
+    .project{flex:1;min-width:0}
+    body:not(.studio-active) .project,body:not(.studio-active) .clock{display:none}
+    .runtime{flex:none;padding:7px 10px;border:1px solid #ffffff20;border-radius:999px}
+    body:not(.studio-active) .runtime small{display:none}
+    .clock{flex:none}
+    .top-actions{flex:none}
+    .tabbar{top:68px;min-height:48px;align-items:center;padding:6px 24px}
+    .tab{padding:8px 13px}
+    main{padding-top:26px;padding-bottom:32px}
+    .landing.dashboard{max-width:1280px;gap:20px;margin:0 auto;padding:0;
+      border:0;border-radius:0;background:none;box-shadow:none}
+    .dashboard-heading{display:flex;align-items:flex-end;justify-content:space-between;
+      gap:24px;padding:0 2px}
+    .dashboard-heading h1{margin:6px 0 0;font-size:clamp(30px,3.3vw,40px);
+      line-height:1.08;letter-spacing:-.055em}
+    .dashboard-heading p{margin:8px 0 0;color:var(--muted);font-size:14px}
+    .dashboard-actions{display:flex;gap:8px;flex:none}
+    .dashboard-actions button{min-height:42px}
+    .home-process{display:grid;grid-template-columns:minmax(200px,.8fr) minmax(0,1.5fr);
+      align-items:center;gap:24px;padding:22px 24px;
+      border-color:#e0e3f2;background:linear-gradient(120deg,#fff,#f3f4ff)}
+    .home-process-copy h2{margin:5px 0;font-size:17px;letter-spacing:-.025em}
+    .home-process-copy p{margin:0;color:var(--muted);font-size:11px}
+    .home-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+      margin:0;padding:0;list-style:none}
+    .home-steps li{display:grid;align-content:start;gap:3px;min-width:0;
+      padding:5px 11px;border-left:2px solid #d6d8f6}
+    .home-steps li span{color:var(--accent);font:800 9px ui-monospace,Consolas,monospace}
+    .home-steps li strong{font-size:11px}
+    .home-steps li small{color:var(--muted);font-size:9px;line-height:1.4}
+    .theme-dark .home-process{border-color:var(--line);
+      background:linear-gradient(120deg,#1d2334,#20263a)}
+    .dashboard-stats{display:flex;flex-wrap:wrap;gap:9px}
+    .dashboard-stat,.stat-coral,.stat-forest,.stat-neutral{
+      display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;
+      align-items:center;gap:0 9px;min-height:0;padding:9px 12px;
+      border:1px solid var(--line);border-radius:11px;background:var(--panel);
+      color:var(--ink);box-shadow:none}
+    .dashboard-stat strong{grid-column:1;grid-row:1/3;font-size:18px;font-weight:750;
+      line-height:1;font-variant-numeric:tabular-nums}
+    .stat-label{grid-column:2;grid-row:1;color:var(--muted);font-size:10px;
+      font-weight:750;letter-spacing:0;text-transform:none}
+    .stat-caption{grid-column:2;grid-row:2;color:var(--muted);font-size:9px}
+    .dashboard-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,.8fr);
+      gap:16px;align-items:start}
+    .recent-card,.dashboard-side>.hardware,.workflow-panel{padding:20px}
+    .dashboard-card-heading{display:flex;align-items:center;justify-content:space-between;
+      gap:12px;margin-bottom:14px}
+    .dashboard-card-heading h2,.workflow-panel h2{margin:4px 0;font-size:18px;
+      letter-spacing:-.025em}
+    .dashboard-card-heading p{margin:4px 0 0;color:var(--muted);font-size:11px}
+    .dashboard-card-heading .eyebrow,.workflow-panel .eyebrow{font-size:9px}
+    .dashboard-card-heading button{padding:8px 12px}
+    .recent-table-head,.recent-row{display:grid;
+      grid-template-columns:minmax(0,1.6fr) minmax(100px,.9fr) 58px 86px;
+      align-items:center;gap:10px}
+    .recent-table-head{padding:0 10px 9px;border-bottom:1px solid var(--line);
+      color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+    .recent-row{min-height:50px;padding:8px 10px;border-bottom:1px solid var(--line);
+      font-size:11px;transition:background-color .15s ease}
+    .recent-row:last-child{border-bottom:0}
+    .recent-row:hover{background:var(--soft)}
+    .recent-project-name{overflow:hidden;color:var(--ink);font-weight:700;
+      text-overflow:ellipsis;white-space:nowrap}
+    .recent-project-date{color:var(--muted);font-size:10px}
+    .recent-scenes{color:var(--muted);font-variant-numeric:tabular-nums}
+    .project-status{width:max-content;border-radius:999px;padding:4px 8px;
+      background:#edf7ef;color:#32734a;font-size:9px;font-weight:800}
+    .project-status.in-progress{background:#fff3e7;color:#9a5d20}
+    .recent-empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:12px}
+    .dashboard-side{display:grid;gap:14px;min-width:0}
+    .dashboard-side .hardware{position:static;max-height:none;overflow:visible}
+    .dashboard-side .hardware-status{align-items:flex-start}
+    .dashboard-side .hardware-status h2{margin-top:3px;font-size:17px}
+    .hardware-impact{margin:12px 0 0;color:var(--muted);font-size:11px;line-height:1.55}
+    .device-details{margin-top:12px;border:0;border-top:1px solid var(--line);
+      border-radius:0;background:none;box-shadow:none}
+    .device-details summary{padding:11px 0 0;color:var(--accent);font-size:11px}
+    .dashboard-side .metrics{gap:7px;margin:12px 0}
+    .dashboard-side .metric{border-style:solid;background:var(--soft)}
+    .dashboard-side .cloud-notice{margin:10px 0 0;padding:10px}
+    .workflow-panel{display:grid;gap:8px}
+    .workflow-panel h2{margin:0}
+    .workflow-panel .hint{margin:0}
+    .workflow-panel label{margin:2px 0 -3px}
+    .workflow-panel select{min-width:0}
+    .workflow-panel button{width:100%}
+    .workflow-panel .text-link{font-size:11px}
+    .dashboard-footer{display:flex;justify-content:space-between;align-items:center;
+      gap:10px;padding:0 2px;color:var(--muted);font-size:10px}
+    .text-button{padding:4px;border:0;background:transparent;color:var(--accent);
+      font-size:10px;font-weight:800}
+    .text-button:hover:not(:disabled){background:transparent;box-shadow:none;
+      text-decoration:underline;transform:none}
+    .theme-dark .dashboard-stat,.theme-dark .stat-coral,.theme-dark .stat-forest,
+    .theme-dark .stat-neutral{border-color:var(--line);background:var(--panel);color:var(--ink)}
+    .theme-dark .recent-row:hover{background:var(--soft)}
+    .theme-dark .recent-project-name{color:var(--ink)}
+    .theme-dark .recent-scenes{color:var(--muted)}
+    .theme-dark .project-status{background:#203a2b;color:#b8dfc7}
+    .theme-dark .project-status.in-progress{background:#3a2b20;color:#f0be91}
+    @media(max-width:1050px){
+      .dashboard-grid{grid-template-columns:minmax(0,1.3fr) minmax(260px,.9fr)}
+      .recent-table-head,.recent-row{grid-template-columns:minmax(0,1.4fr) minmax(90px,.8fr) 48px 80px;gap:7px}
+    }
+    @media(max-width:850px){
+      .topbar{position:static}
+      .tabbar{position:sticky;top:0}
+      .dashboard-grid{grid-template-columns:1fr}
+      .dashboard-side{grid-template-columns:1fr 1fr;align-items:start}
+    }
+    @media(max-width:620px){
+      main{padding:20px 14px 28px}
+      .landing.dashboard{gap:16px}
+      .home-process{grid-template-columns:1fr;gap:14px;padding:17px}
+      .home-steps{gap:4px}
+      .home-steps li{padding-inline:7px}
+      .dashboard-heading{align-items:flex-start;flex-direction:column;gap:14px}
+      .dashboard-heading p{font-size:13px}
+      .dashboard-actions{width:100%}
+      .dashboard-actions button{flex:1}
+      .dashboard-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+      .dashboard-stat{padding:8px 10px}
+      .stat-caption{display:none}
+      .dashboard-grid{gap:12px}
+      .dashboard-side{grid-template-columns:1fr}
+      .recent-card,.dashboard-side>.hardware,.workflow-panel{padding:15px}
+      .recent-table-head{display:none}
+      .recent-row{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 6px}
+      .recent-project-name{grid-column:1}
+      .recent-project-date{grid-column:1;grid-row:2}
+      .recent-scenes{display:none}
+      .project-status{grid-column:2;grid-row:1/3}
+      .dashboard-card-heading h2{font-size:17px}
+      .dashboard-footer{align-items:flex-start;flex-direction:column;padding:0 2px}
+    }
+    @media(max-width:720px){
+      .topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;
+        padding:10px 14px}
+      .runtime{grid-column:2;grid-row:1;padding:6px 9px}
+      .project{grid-column:1/-1;grid-row:2;border:0;padding:0}
+      .elapsed-clock{grid-column:1;grid-row:3;border:0;padding:0}
+      .eta-clock{grid-column:2;grid-row:3;border:0;padding:0}
+      .top-actions{grid-column:1/-1;grid-row:4;justify-content:stretch}
+      .top-actions button{flex:1}
+      body:not(.studio-active) .project{display:none}
+      .tabbar{padding:6px 10px;gap:2px;overflow-x:auto}
+      .tab{padding:8px 10px;font-size:11px}
+    }
+    @media(max-width:420px){
+      .topbar{padding-inline:11px}
+      .brand img{width:32px;height:32px}
+      .brand{gap:7px}
+      .brand strong{font-size:14px}
+      .brand small{font-size:8px}
+      .version-badge{padding:3px 6px;font-size:9px}
+      .runtime{gap:7px;padding:5px 8px}
+      .dashboard-heading h1{font-size:30px}
+      .dashboard-actions button{padding:10px 9px;font-size:11px}
+    }
+    @media(max-width:1120px){main{padding-inline:20px}}
+    @media(max-width:850px){
+      .topbar{gap:8px 12px;padding:12px 18px}
+      .tabbar{background:var(--panel)}
+    }
+    @media(max-width:520px){
+      .topbar{padding:12px}
+      .runtime{grid-column:2;grid-row:1;gap:6px}
+      .project{display:none}
+      .elapsed-clock{grid-column:1;grid-row:2}
+      .eta-clock{grid-column:2;grid-row:2}
+      .version-badge{margin-left:4px}
+      main{padding:16px 12px}
+      .landing-hero{padding:22px}
+      .editor,.inspector,.storyboard,.hardware,.settings-card{padding:15px}
+      .section-head{align-items:flex-start}
+    }
+    @media(prefers-reduced-motion:reduce){
+      *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;
+        animation-iteration-count:1!important;transition-duration:.01ms!important}
+    }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <img src="/favicon.svg" alt="">
-      <div><strong>SceneWeaver</strong><small>Local production studio</small></div>
+      <div><strong>SceneWeaver</strong><small>VIDEO PRODUCTION</small></div>
+      <span class="version-badge" aria-label="Project version 5.9.3">v5.9.3</span>
     </div>
     <div class="project">
-      <small>PROJECT</small>
+      <small>CURRENT PROJECT</small>
       <strong id="project-title">Untitled production</strong>
     </div>
     <div class="runtime">
       <span class="dot" id="status-dot"></span>
-      <div><strong id="status">Ready</strong><small id="status-stage">Standby</small></div>
+      <div><strong id="status">Ready</strong><small id="status-stage">No render in progress</small></div>
     </div>
     <div class="clock elapsed-clock"><small>ELAPSED</small><strong id="elapsed">00:00</strong></div>
-    <div class="clock eta-clock"><small>ETA</small><strong id="eta">--:--</strong></div>
+    <div class="clock eta-clock"><small>REMAINING</small><strong id="eta">--:--</strong></div>
     <div class="top-actions">
-      <button class="secondary" id="preview">Preview storyboard</button>
-      <button class="primary" id="render">Start render</button>
-      <button class="danger" id="cancel-render" hidden>Stop render</button>
+    <button class="secondary" id="preview">Preview scenes</button>
+    <button class="primary" id="render">Render video</button>
+    <button class="danger" id="cancel-render" hidden>Cancel render</button>
     </div>
   </header>
   <nav class="tabbar" aria-label="Studio tabs">
-    <button class="tab active" data-tab="home" aria-current="page">Home</button>
-    <button class="tab" data-tab="studio">Create Video</button>
-    <button class="tab" data-tab="projects">Projects</button>
+    <button class="tab active" data-tab="home" aria-current="page">Overview</button>
+    <button class="tab" data-tab="studio">Editor</button>
+    <button class="tab" data-tab="projects">Library</button>
     <button class="tab" data-tab="repo">Open Source</button>
-    <button class="tab" data-tab="settings">Settings</button>
+    <button class="tab" data-tab="settings">Preferences</button>
   </nav>
-  <main>
+  <main id="main-content">
     <section class="tab-panel active" id="tab-home">
-      <div class="landing">
-        <section class="landing-hero">
+      <div class="landing dashboard">
+        <header class="dashboard-heading">
           <div>
-            <div class="eyebrow">Open-source video production · local first</div>
-            <h1>Your ideas, shaped into a story worth watching.</h1>
-            <p>SceneWeaver transforms a plain-language manuscript into a narrated, captioned MP4.
-              Direct each scene, choose how visuals are sourced, and keep the production pipeline
-              on your machine or use external cloud tools where they make sense.</p>
-            <div class="hero-actions">
-              <button class="primary" id="go-studio">Create a Video <span aria-hidden="true">→</span></button>
-              <button class="secondary" id="explore-project">Explore the Project</button>
-            </div>
+            <div class="eyebrow">YOUR VIDEO WORKSPACE</div>
+            <h1>What will you create?</h1>
+            <p>Turn a script into a finished video, one clear step at a time.</p>
           </div>
-          <div class="hero-art" aria-label="Manuscript to finished video workflow illustration">
-            <div class="workflow-card one"><strong>01 · Manuscript</strong><small>[SHOT: a new perspective]</small></div>
-            <div class="workflow-line a"></div>
-            <div class="workflow-card two"><strong>02 · Voice + visuals</strong><small>Scene plan · narration · image</small></div>
-            <div class="workflow-line b"></div>
-            <div class="workflow-card three"><strong>03 · Your finished film</strong><small>CAPTIONS · MIX · MP4</small></div>
+          <div class="dashboard-actions">
+            <button class="secondary" id="explore-project">Browse library</button>
+            <button class="primary" id="go-studio">Create a video <span aria-hidden="true">→</span></button>
           </div>
+        </header>
+        <section class="dashboard-stats" aria-label="Production summary">
+          <article class="dashboard-stat stat-coral">
+            <span class="stat-label">Saved drafts</span>
+            <strong id="home-draft-count">0</strong>
+            <span class="stat-caption">In this browser</span>
+          </article>
+          <article class="dashboard-stat stat-forest">
+            <span class="stat-label">Finished videos</span>
+            <strong id="home-video-count">0</strong>
+            <span class="stat-caption">On this device</span>
+          </article>
+          <article class="dashboard-stat stat-neutral">
+            <span class="stat-label">Free storage</span>
+            <strong id="home-disk-count">—</strong>
+            <span class="stat-caption">For models and exports</span>
+          </article>
         </section>
-        <div class="home-grid">
-          <section class="landing-section">
-            <div class="landing-section-head"><div><div class="eyebrow">One connected pipeline</div>
-              <h2>From first line to final frame</h2></div><span class="hint">A real local production engine</span></div>
-            <div class="feature-grid">
-              <article class="feature"><span class="feature-index">01 / SCRIPT</span><h3>AI-ready script planning</h3><p>SceneWeaver parses shot directions, pauses, and narration into a timed scene plan.</p></article>
-              <article class="feature"><span class="feature-index">02 / VOICE</span><h3>Natural narration</h3><p>Generate English or Hindi speech locally with Kokoro; bring a WAV for other workflows.</p></article>
-              <article class="feature"><span class="feature-index">03 / VISUALS</span><h3>Visual discovery</h3><p>Use your footage, configured stock search, cached cloud images, or animated fallback.</p></article>
-              <article class="feature"><span class="feature-index">04 / CAPTIONS</span><h3>Timed subtitles</h3><p>Transcribe narration with local Whisper and export concise SRT or burn clean, phrase-paced captions into the video.</p></article>
-              <article class="feature"><span class="feature-index">05 / SOUND</span><h3>Balanced audio</h3><p>Mix optional background music beneath narration with adjustable volume ducking.</p></article>
-              <article class="feature"><span class="feature-index">06 / DELIVERY</span><h3>Render and review</h3><p>Assemble landscape or vertical MP4s and keep manifests, audio, and scene assets.</p></article>
+        <section class="card home-process" aria-labelledby="home-process-title">
+          <div class="home-process-copy">
+            <div class="eyebrow">FROM IDEA TO VIDEO</div>
+            <h2 id="home-process-title">A simple production flow</h2>
+            <p>Work through each stage in the editor. Choose local or cloud visuals before rendering.</p>
+          </div>
+          <ol class="home-steps">
+            <li><span>01</span><strong>Write</strong><small>Draft or import a script</small></li>
+            <li><span>02</span><strong>Shape the scenes</strong><small>Review your storyboard and visuals</small></li>
+            <li><span>03</span><strong>Render</strong><small>Preview, then export your video</small></li>
+          </ol>
+        </section>
+        <div class="dashboard-grid">
+          <section class="card recent-card">
+            <div class="dashboard-card-heading">
+              <div>
+                <div class="eyebrow">PICK UP WHERE YOU LEFT OFF</div>
+                <h2>Recent videos</h2>
+                <p id="home-project-summary">Loading your local projects…</p>
+              </div>
+              <button class="secondary" id="dashboard-view-all">View library</button>
+            </div>
+            <div class="recent-table-head" aria-hidden="true">
+              <span>Project</span><span>Last updated</span><span>Scenes</span><span>Status</span>
+            </div>
+            <div class="recent-project-list" id="home-project-list" role="list" aria-live="polite">
+              <div class="empty-plan">Loading your local projects…</div>
             </div>
           </section>
-          <aside class="card hardware">
-            <div class="hardware-status">
-              <div><div class="eyebrow">Local readiness</div><h2>Hardware check</h2></div>
-              <span class="status-badge" id="hardware-badge">Checking</span>
-            </div>
-            <div class="metrics">
-              <div class="metric"><small>CPU threads</small><strong id="cpu-metric">-</strong></div>
-              <div class="metric"><small>System RAM</small><strong id="ram-metric">-</strong></div>
-              <div class="metric"><small>Free disk</small><strong id="disk-metric">-</strong></div>
-              <div class="metric"><small>GPU / VRAM</small><strong id="gpu-metric">-</strong></div>
-              <div class="metric"><small>Power</small><strong id="battery-metric">-</strong></div>
-            </div>
-            <p class="note" id="hardware-impact">Running a local hardware assessment…</p>
-            <div class="cloud-notice" id="recommended-workflow">
-              <strong>Recommended constrained workflow: tiny/base captions + local or stock visuals.</strong>
-              <p id="low-disk-hint">Keep generated media and model caches on a drive with at least 20 GB free. Use Settings to inspect cache size and clean it safely.</p>
-            </div>
-            <div class="cloud-notice">
-              <strong>For high-quality AI explainer clips on constrained hardware, offload to a cloud GPU.</strong>
-              <p>Google Colab is the recommended starting point for Wan 2.1 or LTX-Video instead of running these heavy models locally. Free GPU access and quotas are not guaranteed. This studio assembles video locally; it does not dispatch Colab jobs. Use local mode for narration, editing, stock, and lightweight animation.</p>
-            </div>
-            <div class="cloud-picker">
-              <label for="cloud-workflow">Cloud and visual workflow</label>
+          <div class="dashboard-side">
+            <aside class="card hardware">
+              <div class="hardware-status">
+                <div><div class="eyebrow">THIS DEVICE</div><h2>Render readiness</h2></div>
+                <span class="status-badge" id="hardware-badge">Checking</span>
+              </div>
+              <p class="hardware-impact">Check your device details before choosing a heavy local model.</p>
+              <details class="device-details">
+                <summary>View device details</summary>
+                <div class="metrics">
+                  <div class="metric"><small>CPU threads</small><strong id="cpu-metric">-</strong></div>
+                  <div class="metric"><small>System RAM</small><strong id="ram-metric">-</strong></div>
+                  <div class="metric"><small>Free disk</small><strong id="disk-metric">-</strong></div>
+                  <div class="metric"><small>GPU / VRAM</small><strong id="gpu-metric">-</strong></div>
+                  <div class="metric"><small>Power</small><strong id="battery-metric">-</strong></div>
+                </div>
+                <p class="note" id="hardware-impact">Checking available system resources…</p>
+                <div class="cloud-notice" id="recommended-workflow">
+                  <strong>Recommended setup</strong>
+                  <p id="low-disk-hint">Review storage in Preferences before a large render.</p>
+                </div>
+              </details>
+            </aside>
+            <section class="card workflow-panel">
+              <div class="eyebrow">OPTIONAL SETUP</div>
+              <h2>Choose scene visuals</h2>
+              <p class="hint">Select a source for scenes without local media.</p>
+              <label for="cloud-workflow">Visual source</label>
               <select id="cloud-workflow">
-                <option value="colab-wan" selected>Google Colab · Wan 2.1 video (recommended)</option>
+                <option value="colab-wan" selected>Google Colab · Wan 2.1 video</option>
                 <option value="colab-ltx">Google Colab · LTX-Video</option>
-                <option value="huggingface">Hugging Face · image inference</option>
-                <option value="pollinations">Pollinations.ai · image generation</option>
+                <option value="huggingface">Hugging Face · image generation</option>
+                <option value="pollinations">Pollinations · image generation</option>
                 <option value="stock">Pixabay / Pexels · stock footage</option>
-                <option value="local">Local · Simple visuals</option>
+                <option value="local">Local · animated scenes</option>
               </select>
-              <button class="primary" id="use-cloud">Continue with selected workflow</button>
-              <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Cloud video setup, model notebook, and clip handoff →</a>
-              <button class="secondary" id="use-lighter">Use lightweight Simple visuals</button>
-            </div>
-          </aside>
-        </div>
-        <section class="landing-section">
-          <div class="landing-section-head"><div><div class="eyebrow">Choose your workflow</div><h2>Local control or cloud convenience</h2></div></div>
-          <div class="mode-grid">
-            <article class="mode-card"><div class="eyebrow">LOCAL / OFFLINE-CAPABLE</div><h3>Keep the pipeline close</h3>
-              <p class="hint">Narration, Whisper, rendering, cache, and output run locally.</p>
-              <ul><li>Private by default; assets remain in local folders.</li><li>No paid compute required; GPU is optional for supported tasks.</li><li>Model downloads and stock/cloud visual providers require internet initially.</li><li>CPU rendering may be slower; hardware check offers a rough guide.</li></ul></article>
-            <article class="mode-card"><div class="eyebrow">CLOUD-ASSISTED</div><h3>Borrow compute, keep your workflow</h3>
-              <p class="hint">Generate Wan 2.1 or LTX-Video scene clips in a Colab notebook, then bring them into the local timeline. Cloud generation remains a separate manual step.</p>
-              <ul><li>Heavy text-to-video inference belongs on a suitable cloud GPU; Colab allocation, free quotas, session time, and storage are not guaranteed.</li><li>Hugging Face and Pollinations image providers are optional per-scene alternatives; prompts are sent to those services.</li><li>Download or copy generated clips to a local folder, then point the Studio media-folder setting at it.</li><li>Narration, captions, audio mixing, manifests, caching, and final MP4 assembly still run locally; unmatched scenes use your selected fallback.</li></ul></article>
+              <button class="primary" id="use-cloud">Apply and continue</button>
+              <button class="secondary" id="use-lighter">Use local animated scenes</button>
+              <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Cloud video setup guide →</a>
+            </section>
           </div>
-        </section>
-        <section class="landing-section">
-          <div class="landing-section-head"><div><div class="eyebrow">Made in the open</div><h2>Free to use, learn from, and improve</h2></div>
-            <button class="secondary" id="explore-project-2">Explore the project →</button></div>
-          <p class="hint">SceneWeaver is an open-source learning and production tool. Review its architecture,
-            report issues, and contribute improvements. The repository is licensed CC BY-NC 4.0.</p>
-        </section>
+        </div>
+        <footer class="dashboard-footer">
+          <span>Local-first video production · optional cloud visuals</span>
+          <button class="text-button" id="explore-project-2">About the open-source project →</button>
+        </footer>
       </div>
     </section>
     <section class="tab-panel" id="tab-studio">
@@ -419,14 +743,14 @@
       <div class="work-column">
         <section class="card editor">
           <div class="section-head">
-            <div><div class="eyebrow">01 / Script</div><h1>Your manuscript</h1></div>
+            <div><div class="eyebrow">01 · SCRIPT</div><h1>Write your story</h1></div>
             <div class="hero-actions" style="margin:0">
-              <button class="secondary" id="import-script">Import .txt</button>
+              <button class="secondary" id="import-script">Import script</button>
               <button class="secondary" id="save-draft">Save draft</button>
               <input id="script-file" type="file" accept=".txt,text/plain" hidden>
             </div>
           </div>
-          <p class="hint">Use TITLE, [SHOT: visual direction], and [PAUSE]. Drafts stay in this browser.</p>
+          <p class="hint">Add a TITLE, use [SHOT: ...] to direct a scene, and [PAUSE] to add a narration break. Drafts are saved in this browser.</p>
           <textarea id="script" spellcheck="false">TITLE: The Quiet Power of Small Habits
 
 [SHOT: a sunlit kitchen in the early morning]
@@ -434,26 +758,26 @@ Most meaningful change begins quietly. One small choice, repeated often, can res
 
 [SHOT: a path through a green park after rain]
 Give that small beginning time, and it can take you somewhere unexpected. [PAUSE] Start with one step.</textarea>
-          <div class="editor-meta"><span>Separate visual beats with [SHOT: ...]</span>
+          <div class="editor-meta"><span>Use [SHOT: ...] to start a new visual scene</span>
             <span id="script-stats">0 scenes · 0 words</span></div>
         </section>
         <section class="card storyboard">
           <div class="section-head">
-            <div><div class="eyebrow">02 / Storyboard</div><h2>Scene cards</h2></div>
-            <span class="hint" id="plan-summary">Preview to check scene timing and visual fit</span>
+            <div><div class="eyebrow">02 · SCENE PLAN</div><h2>Review your scenes</h2></div>
+            <span class="hint" id="plan-summary">Preview to review timing and visual assignments</span>
           </div>
           <div class="scene-grid" id="scene-list">
-            <div class="empty-plan">Your storyboard and duration check will appear here.</div>
+            <div class="empty-plan">Preview scenes to see narration, estimated duration, and visual assignments.</div>
           </div>
         </section>
       </div>
       <aside class="card inspector">
         <div class="section-head inspector-title">
-          <div><div class="eyebrow">03 / Inspector</div><h2>Production settings</h2></div>
+          <div><div class="eyebrow">03 · OUTPUT</div><h2>Production settings</h2></div>
         </div>
         <div class="group">
-          <p class="group-title">Voice & audio</p>
-          <label for="language">Audio language</label>
+          <p class="group-title">Narration & sound</p>
+          <label for="language">Narration language</label>
           <select id="language">
             <option value="en">English</option>
             <option value="hi">Hindi</option>
@@ -466,88 +790,88 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
             <option>af_sarah</option><option>am_adam</option><option>am_michael</option>
             <option>am_fenrir</option><option>bf_emma</option><option>bm_george</option>
           </select>
-          <label for="pace">Voice speed <span id="pace-value">1.00×</span></label>
+          <label for="pace">Narration pace <span id="pace-value">1.00×</span></label>
           <input id="pace" type="range" min="0.75" max="1.25" value="1" step="0.05">
           <label for="voiceover" id="voiceover-label">Existing narration WAV (optional)</label>
           <input id="voiceover" type="text" placeholder="C:\Audio\narration.wav">
           <p class="note" id="voiceover-note"></p>
           <label for="pitch">RVC pitch <span id="pitch-value">0 semitones</span></label>
           <input id="pitch" type="range" min="-12" max="12" value="0" step="1">
-          <label for="music">Background music path (optional)</label>
+          <label for="music">Music file path (optional)</label>
           <input id="music" type="text" placeholder="C:\Music\ambient.mp3">
           <label for="music-volume">Music volume <span id="volume-value">0.12</span></label>
           <input id="music-volume" type="range" min="0" max="0.5" value="0.12" step="0.01">
         </div>
         <div class="group">
-          <p class="group-title">Visual source</p>
-          <label for="provider">Visual source for unassigned scenes</label>
+          <p class="group-title">Scene visuals</p>
+          <label for="provider">Source for scenes without local media</label>
           <select id="provider">
-            <option value="none" selected>Simple visuals (animated backgrounds)</option>
-            <option value="auto">Stock auto (Pixabay, Pexels) + Simple visuals fallback</option>
-            <option value="pixabay">Pixabay stock + Simple visuals fallback</option>
-            <option value="pexels">Pexels stock + Simple visuals fallback</option>
-            <option value="local">Local visuals + Simple fallback (no stock search)</option>
-            <option value="pollinations">Pollinations.ai generated images</option>
-            <option value="huggingface">Hugging Face generated images</option>
+            <option value="none" selected>Animated scenes</option>
+            <option value="auto">Pixabay or Pexels stock, then animated scenes</option>
+            <option value="pixabay">Pixabay stock, then animated scenes</option>
+            <option value="pexels">Pexels stock, then animated scenes</option>
+            <option value="local">Local media, then animated scenes</option>
+            <option value="pollinations">Pollinations image generation</option>
+            <option value="huggingface">Hugging Face image generation</option>
           </select>
           <div class="provider-config" id="local-visuals-config" hidden>
             <label for="visuals-dir">Local media folder</label>
             <input id="visuals-dir" type="text" placeholder="C:\Media\My scenes">
-            <p class="note">Images and clips map to scenes in natural filename order. For Colab clips, use scene-001.mp4, scene-002.mp4, and so on. <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Cloud clip handoff guide</a></p>
+            <p class="note">Files are assigned in natural filename order. Name imported clips scene-001.mp4, scene-002.mp4, and so on. <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Read the clip import guide</a></p>
           </div>
           <div class="provider-config" id="pixabay-config" hidden>
             <label for="pixabay-key">Pixabay API key (optional)</label>
             <input id="pixabay-key" type="password" autocomplete="off" spellcheck="false">
-            <p class="note"><a class="text-link" href="https://pixabay.com/api/docs/" target="_blank" rel="noreferrer">Get a Pixabay API key</a>. Used for this render only; never saved in browser preferences.</p>
+            <p class="note"><a class="text-link" href="https://pixabay.com/api/docs/" target="_blank" rel="noreferrer">Get a Pixabay API key</a>. The key is used for this render only and is not saved in browser preferences.</p>
           </div>
           <div class="provider-config" id="pexels-config" hidden>
             <label for="pexels-key">Pexels API key (optional)</label>
             <input id="pexels-key" type="password" autocomplete="off" spellcheck="false">
-            <p class="note"><a class="text-link" href="https://www.pexels.com/api/" target="_blank" rel="noreferrer">Get a Pexels API key</a>. Used for this render only; never saved in browser preferences.</p>
+            <p class="note"><a class="text-link" href="https://www.pexels.com/api/" target="_blank" rel="noreferrer">Get a Pexels API key</a>. The key is used for this render only and is not saved in browser preferences.</p>
           </div>
           <div class="provider-config" id="huggingface-config" hidden>
             <label for="huggingface-key">Hugging Face token (optional)</label>
             <input id="huggingface-key" type="password" autocomplete="off" spellcheck="false">
-            <p class="note"><a class="text-link" href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">Create a Hugging Face token</a>. Used for this render only; never saved in browser preferences.</p>
+            <p class="note"><a class="text-link" href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">Create a Hugging Face token</a>. The token is used for this render only and is not saved in browser preferences.</p>
           </div>
           <p class="note" id="image-provider-note" hidden>Scene prompts are sent to the selected image service. If generation fails, the render stops with an error instead of silently substituting Simple visuals.</p>
         </div>
         <div class="group">
-          <p class="group-title">Captions & delivery</p>
+          <p class="group-title">Captions & export</p>
           <label for="caption-style">Caption style</label>
           <select id="caption-style">
             <option value="clean" selected>Clean · recommended</option>
             <option value="compact">Compact</option>
           </select>
-          <p class="note">Short, 3–6-word cues use safe margins and crisp warm-white text. The spoken word highlights in yellow.</p>
+          <p class="note">Captions use short, timed phrases and safe margins. Optional word highlighting appears in ASS captions and burned-in video.</p>
           <label for="whisper">Whisper subtitle model</label>
           <select id="whisper"><option>tiny</option><option selected>base</option>
             <option>small</option><option>medium</option><option>large-v3</option></select>
           <div class="check-grid">
-            <label><input id="vertical" type="checkbox"> Vertical 9:16</label>
-            <label><input id="captions" type="checkbox" checked> Create SRT captions</label>
-            <label><input id="burn" type="checkbox"> Burn into MP4 (off by default)</label>
-            <label><input id="caption-highlight" type="checkbox" checked> Highlight spoken word</label>
-            <label><input id="cuda" type="checkbox"> Use CUDA</label>
-            <label><input id="no-cache" type="checkbox"> Regenerate narration (--no-cache)</label>
+            <label><input id="vertical" type="checkbox"> Vertical format · 9:16</label>
+            <label><input id="captions" type="checkbox" checked> Export SRT captions</label>
+            <label><input id="burn" type="checkbox"> Burn captions into video</label>
+            <label><input id="caption-highlight" type="checkbox" checked> Highlight spoken words</label>
+            <label><input id="cuda" type="checkbox"> Use NVIDIA CUDA</label>
+            <label><input id="no-cache" type="checkbox"> Regenerate narration</label>
           </div>
-          <p class="note">SRT stays plain and phrase-timed; ASS carries word highlighting. Captions only appear in the MP4 when “Burn into MP4” is selected.</p>
+          <p class="note">SRT captions are exported separately. Select “Burn captions into video” to include them in the MP4.</p>
         </div>
       </aside>
     </div>
     <section class="bottom-dock">
       <details open>
-        <summary>Live progress & logs <span id="progress-label">Waiting for a render</span></summary>
+        <summary>Render activity <span id="progress-label">Ready when you are</span></summary>
         <div class="dock-content">
           <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
-          <p class="status-detail" id="status-detail">Preview your storyboard, then start a render.</p>
+          <p class="status-detail" id="status-detail">Preview your scene plan, then render the video.</p>
           <pre id="logs" aria-live="polite"></pre>
         </div>
       </details>
       <details open>
-        <summary>Finished files <span id="file-count">0 files</span></summary>
+        <summary>Exported files <span id="file-count">0 files</span></summary>
         <div class="dock-content">
-          <div class="file-list" id="files"><span class="file-empty">Render a project to see downloads.</span></div>
+          <div class="file-list" id="files"><span class="file-empty">Your video and project files will appear here after rendering.</span></div>
           <div class="hero-actions" style="margin-top:10px" id="finished-actions" hidden>
             <button class="primary" id="open-projects">Open Projects</button>
             <button class="secondary" id="render-another">Render another</button>
@@ -558,32 +882,32 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
     </section>
     <section class="tab-panel" id="tab-projects">
       <div class="section-head">
-        <div><div class="eyebrow">Your library</div><h1>Projects &amp; drafts</h1>
-          <p class="hint">Rendered videos are discovered from the existing productions folder. Draft manuscripts are saved only in this browser.</p></div>
+        <div><div class="eyebrow">PROJECT LIBRARY</div><h1>Your projects</h1>
+          <p class="hint">Continue a saved draft or preview videos from your local productions folder. Drafts remain in this browser.</p></div>
         <div class="hero-actions" style="margin:0">
-          <button class="secondary" id="refresh-projects">Refresh projects</button>
-          <button class="primary" id="new-project">Create a Video</button>
+          <button class="secondary" id="refresh-projects">Refresh library</button>
+          <button class="primary" id="new-project">New project</button>
         </div>
       </div>
       <section class="landing-section">
-        <div class="landing-section-head"><h2>Drafts on this device</h2><span class="hint" id="draft-count">0 drafts</span></div>
-        <div class="project-grid" id="draft-list"><div class="empty-plan">Drafts you save will appear here.</div></div>
+        <div class="landing-section-head"><h2>Saved drafts</h2><span class="hint" id="draft-count">0 drafts</span></div>
+        <div class="project-grid" id="draft-list"><div class="empty-plan">Saved drafts will appear here.</div></div>
       </section>
       <section class="landing-section" style="margin-top:24px">
-        <div class="landing-section-head"><h2>Rendered projects</h2><span class="hint" id="project-count">Loading…</span></div>
-        <div class="project-grid" id="project-list"><div class="empty-plan">Loading production folders…</div></div>
+        <div class="landing-section-head"><h2>Rendered videos</h2><span class="hint" id="project-count">Loading…</span></div>
+        <div class="project-grid" id="project-list"><div class="empty-plan">Loading your local projects…</div></div>
       </section>
     </section>
     <section class="tab-panel" id="tab-settings">
       <div class="section-head">
-        <div><div class="eyebrow">Preferences &amp; environment</div><h1>Settings</h1>
-          <p class="hint">Preferences are saved in this browser. Sensitive keys are never sent back from the server or written to browser storage.</p></div>
+        <div><div class="eyebrow">PREFERENCES</div><h1>Settings</h1>
+          <p class="hint">Set defaults for new projects and review local storage. Provider secrets are never saved in browser preferences.</p></div>
       </div>
       <div class="settings-grid">
         <section class="card settings-card">
-          <h2>Generation defaults</h2><p class="hint">These values are applied to Create Video and can be changed per project.</p>
+          <h2>Project defaults</h2><p class="hint">New projects start with these settings. You can change them in the editor at any time.</p>
           <div class="metric"><small>Studio execution</small><strong>Local machine</strong></div>
-          <p class="note">Cloud image providers generate per-scene stills. Wan/LTX video clips can be generated in the manual Colab notebook and imported through the local media folder. The Studio does not dispatch remote jobs or claim resumable cloud execution. See the <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">cloud video guide</a>.</p>
+          <p class="note">Image providers create stills for individual scenes. Generate Wan or LTX clips separately and import them from a local folder. <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Cloud video workflow</a>.</p>
           <label for="settings-provider">Default visual source</label>
           <select id="settings-provider">
             <option value="none" selected>Simple visuals</option>
@@ -620,32 +944,36 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
           <div class="settings-actions"><button class="primary" id="save-settings">Save preferences</button><button class="secondary" id="reset-settings">Reset defaults</button><span class="settings-status" id="settings-status"></span></div>
         </section>
         <section class="card settings-card">
-          <h2>Environment &amp; storage</h2><p class="hint">Read-only local server configuration. Secret values are intentionally never returned.</p>
+          <h2>Local environment &amp; storage</h2><p class="hint">Review provider availability and disk usage. Secret values are not displayed.</p>
           <div class="provider-status" id="provider-status"><div>Loading local configuration…</div></div>
-          <div class="group">
+          <div class="group storage-group">
             <p class="group-title">Storage locations</p>
-            <p class="note">Output: <code id="output-path">Loading…</code></p>
-            <p class="note">Cache: <code id="cache-path">Loading…</code></p>
-            <p class="note">Cache size: <strong id="cache-size">Loading…</strong> · Output size: <strong id="output-size">Loading…</strong></p>
-            <button class="secondary" id="clean-cache">Clean cache only</button>
-            <button class="danger" id="clean-old-output" style="margin-left:6px">Clean productions older than 30 days</button>
-            <p class="note" id="storage-status"></p>
+            <div class="storage-locations">
+              <p class="note">Output: <code id="output-path">Loading…</code></p>
+              <p class="note">Cache: <code id="cache-path">Loading…</code></p>
+              <p class="note">Cache size: <strong id="cache-size">Loading…</strong> · Output size: <strong id="output-size">Loading…</strong></p>
+            </div>
+            <div class="storage-actions">
+              <button class="secondary" id="clean-cache">Clear media cache</button>
+              <button class="danger" id="clean-old-output">Remove productions older than 30 days</button>
+            </div>
+            <p class="note storage-status" id="storage-status"></p>
           </div>
           <p class="note">Configure optional provider keys in the shell environment before starting the studio. See <a class="text-link" href="/docs/INSTALL.md" target="_blank" rel="noreferrer">installation and API-key setup</a>.</p>
-          <button class="secondary" id="theme-toggle" style="margin-top:16px">Toggle dark / light theme</button>
+          <button class="secondary" id="theme-toggle" style="margin-top:16px">Switch light / dark theme</button>
         </section>
       </div>
     </section>
     <section class="tab-panel" id="tab-repo">
       <div class="repo-grid">
         <div class="card" style="padding:18px">
-          <div class="eyebrow">01 / Repository</div>
-          <h1>Set up, branch, test, and contribute</h1>
+          <div class="eyebrow">DEVELOPMENT</div>
+          <h1>Build, test, and contribute</h1>
           <div class="repo-list" style="margin-top:12px">
             <a href="https://github.com/its-maneeshk/sceneweaver-studio" target="_blank" rel="noreferrer"><span>GitHub repository</span><span>↗</span></a>
-            <a href="https://github.com/its-maneeshk/sceneweaver-studio/issues" target="_blank" rel="noreferrer"><span>Report bugs / request features</span><span>Issues ↗</span></a>
-            <a href="https://github.com/its-maneeshk/sceneweaver-studio/discussions" target="_blank" rel="noreferrer"><span>Ask questions and share ideas</span><span>Discussions ↗</span></a>
-            <a href="https://github.com/its-maneeshk/sceneweaver-studio/blob/main/docs/DEVELOPING.md" target="_blank" rel="noreferrer"><span>Contribution guidance</span><span>DEVELOPING.md ↗</span></a>
+            <a href="https://github.com/its-maneeshk/sceneweaver-studio/issues" target="_blank" rel="noreferrer"><span>Report an issue or request a feature</span><span>Issues ↗</span></a>
+            <a href="https://github.com/its-maneeshk/sceneweaver-studio/discussions" target="_blank" rel="noreferrer"><span>Ask a question or share an idea</span><span>Discussions ↗</span></a>
+            <a href="https://github.com/its-maneeshk/sceneweaver-studio/blob/main/docs/DEVELOPING.md" target="_blank" rel="noreferrer"><span>Contribution guide</span><span>DEVELOPING.md ↗</span></a>
             <a href="/docs/DEVELOPING.md" target="_blank" rel="noreferrer"><span>DEVELOPING.md</span><span>Local setup &amp; tests</span></a>
             <a href="/docs/INSTALL.md" target="_blank" rel="noreferrer"><span>INSTALL.md</span><span>Installation</span></a>
             <a href="/docs/FEATURES.md" target="_blank" rel="noreferrer"><span>FEATURES.md</span><span>Production options</span></a>
@@ -653,33 +981,33 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
             <a href="/project/example_manuscript.txt" target="_blank"><span>example_manuscript.txt</span><span>Sample script</span></a>
             <a href="/project/LICENSE" target="_blank"><span>LICENSE</span><span>CC BY-NC 4.0</span></a>
           </div>
-          <h2 style="margin-top:18px">Branch and pull request flow</h2>
+          <h2 style="margin-top:18px">Development workflow</h2>
           <div class="code">git switch -b feature/your-improvement
 python -m pip install -e .
 python -m unittest discover -s tests -v
 python -m sceneweaver.studio_server
 git add ... &amp;&amp; git commit -m "Improve SceneWeaver"
 git push origin feature/your-improvement</div>
-          <p class="note">Keep loopback-only server behavior and existing cache/manifest formats intact.
-             Provider changes should include injectable network tests and no real-key dependencies.</p>
-          <h2 style="margin-top:18px">Architecture &amp; pipeline</h2>
+          <p class="note">Preserve the loopback-only server and existing cache and manifest formats.
+            Provider changes should include network tests that do not require live credentials.</p>
+          <h2 style="margin-top:18px">Architecture</h2>
           <p class="note">Python 3.10+, standard-library loopback HTTP server, Kokoro ONNX narration,
             Faster-Whisper captions, FFmpeg video assembly, and a small HTML/CSS/JavaScript client.
             The manuscript parser feeds the CLI; the CLI delegates to speech, media, captions, and film modules.
             The studio wraps this pipeline and reads completed outputs from productions/.</p>
-          <h2 style="margin-top:18px">Roadmap themes</h2>
-          <p class="note">Planned areas not yet available here: richer draft metadata, resumable cloud artifact transfer,
-            provider adapter contracts, and additional render targets. Follow repository issues for current priorities.</p>
+          <h2 style="margin-top:18px">Areas for future work</h2>
+          <p class="note">Potential improvements include richer draft details, resumable cloud asset transfer,
+            provider adapter contracts, and additional export formats. Check repository issues for current priorities.</p>
         </div>
         <aside class="card" style="padding:18px">
-          <div class="eyebrow">02 / Guide</div>
-          <h2>Generate an MP4</h2>
+          <div class="eyebrow">QUICK START</div>
+          <h2>Create a video</h2>
           <ol style="padding-left:18px;color:#5d6066;font-size:12px">
-            <li>Run the hardware check on Home.</li>
-            <li>Open Studio and add <code>[SHOT: ...]</code> directions.</li>
-            <li>Choose local, stock, or a free cloud provider.</li>
-            <li>Set voice, pace, format, music, and captions.</li>
-            <li>Preview, render, then verify the MP4 and finished files.</li>
+            <li>Review system readiness on the Overview page.</li>
+            <li>Write a script and add optional <code>[SHOT: ...]</code> directions.</li>
+            <li>Select local media, stock footage, or an image provider.</li>
+            <li>Set narration, format, music, and caption preferences.</li>
+            <li>Preview the scene plan, render, and review the exported files.</li>
           </ol>
           <h2 style="margin-top:18px">Project references</h2>
           <div class="repo-list">
@@ -689,7 +1017,7 @@ git push origin feature/your-improvement</div>
             <a href="/project/LICENSE" target="_blank"><span>Project license</span><span>CC BY-NC 4.0</span></a>
           </div>
           <p class="note" style="margin-top:14px"><strong>License:</strong> CC BY-NC 4.0.
-            Non-commercial use, sharing, and modification are permitted; commercial use requires permission.</p>
+            Non-commercial use, sharing, and modification are permitted. Commercial use requires permission.</p>
         </aside>
       </div>
     </section>
@@ -716,25 +1044,26 @@ document.querySelectorAll(".tab").forEach(button=>{
 function openStudio(){document.querySelector('.tab[data-tab="studio"]').click()}
 $("go-studio").addEventListener("click",openStudio);
 $("open-projects").addEventListener("click",()=>document.querySelector('.tab[data-tab="projects"]').click());
+$("dashboard-view-all").addEventListener("click",()=>document.querySelector('.tab[data-tab="projects"]').click());
 $("render-another").addEventListener("click",()=>{openStudio();window.scrollTo({top:0,behavior:"smooth"});});
-$("explore-project").addEventListener("click",()=>document.querySelector('.tab[data-tab="repo"]').click());
+$("explore-project").addEventListener("click",()=>document.querySelector('.tab[data-tab="projects"]').click());
 $("explore-project-2").addEventListener("click",()=>document.querySelector('.tab[data-tab="repo"]').click());
 $("new-project").addEventListener("click",openStudio);
 $("refresh-projects").addEventListener("click",loadProjects);
 $("use-cloud").addEventListener("click",()=>{
   const workflows={
     "colab-wan":{provider:null,
-      detail:"Colab/Wan 2.1 selected. Generate and download clips using the cloud guide, then set the local media folder. No cloud job was started."},
+      detail:"The Colab / Wan 2.1 workflow is selected. Generate and download clips with the cloud guide, then choose their folder under Scene visuals. No cloud job has been started."},
     "colab-ltx":{provider:null,
-      detail:"Colab/LTX-Video selected. Generate and download clips using the cloud guide, then set the local media folder. No cloud job was started."},
+      detail:"The Colab / LTX-Video workflow is selected. Generate and download clips with the cloud guide, then choose their folder under Scene visuals. No cloud job has been started."},
     huggingface:{provider:"huggingface",
-      detail:"Hugging Face image inference selected for unmatched scenes. Image prompts are sent externally; narration and final assembly remain local."},
+      detail:"Hugging Face image generation is selected for scenes without local media. Scene prompts are sent to the provider; narration and final assembly remain local."},
     pollinations:{provider:"pollinations",
-      detail:"Pollinations.ai image generation selected for unmatched scenes. Image prompts are sent externally; narration and final assembly remain local."},
+      detail:"Pollinations image generation is selected for scenes without local media. Scene prompts are sent to the provider; narration and final assembly remain local."},
     stock:{provider:"auto",
-      detail:"Stock search selected for unmatched scenes. Configured stock providers require internet; local narration and assembly remain unchanged."},
+      detail:"Stock footage is selected for scenes without local media. Configured providers require internet access; narration and final assembly remain local."},
     local:{provider:"local",
-      detail:"Lightweight local animated fallback selected."}
+      detail:"Lightweight animated scenes are selected as the visual fallback."}
   };
   const workflow=workflows[$("cloud-workflow").value];
   if(!workflow)return;
@@ -749,7 +1078,7 @@ $("use-cloud").addEventListener("click",()=>{
 $("use-lighter").addEventListener("click",()=>{
   $("cloud-workflow").value="local";
   workflowProvider="local";$("provider").value="local";updateProviderFields();openStudio();
-  $("status-detail").textContent="Lightweight local animated fallback selected.";
+  $("status-detail").textContent="Lightweight animated scenes are selected as the visual fallback.";
 });
 $("theme-toggle").addEventListener("click",()=>{
   const dark=!document.documentElement.classList.contains("theme-dark");
@@ -762,6 +1091,7 @@ fetch("/api/system").then(r=>r.json()).then(status=>{
   $("cpu-metric").textContent=status.cpu_threads+" threads";
   $("ram-metric").textContent=status.ram_gb+" GB";
   $("disk-metric").textContent=status.disk_gb+" GB";
+  $("home-disk-count").textContent=status.disk_gb+" GB";
   $("gpu-metric").textContent=status.gpu==="Not detected"?"CPU only":`${status.gpu} · ${status.vram_gb} GB`;
   $("battery-metric").textContent=status.on_battery===true?"On battery":
     status.on_battery===false?"AC power":"Unknown";
@@ -771,11 +1101,11 @@ fetch("/api/system").then(r=>r.json()).then(status=>{
      status.classification.includes("Moderate")?" moderate":"");
   $("hardware-impact").textContent=status.impact;
   $("low-disk-hint").textContent=status.low_disk?
-    `Low disk mode: ${status.disk_gb} GB free. Use tiny/base Whisper, local/stock visuals, and clean cache after rendering.`:
-    `${status.disk_gb} GB free. Normal cache and MP4 storage should remain manageable; keep 20 GB available.`;
+    `${status.disk_gb} GB is available. Prefer the tiny or base caption model, and review the media cache before a large render.`:
+    `${status.disk_gb} GB is available. Keep at least 20 GB free for model assets and video exports.`;
 }).catch(()=>{
   $("hardware-badge").textContent="Unknown";
-  $("hardware-impact").textContent="Hardware details could not be inspected. Review system load before local rendering.";
+  $("hardware-impact").textContent="System details are unavailable. Review available memory and storage before rendering.";
 });
 
 $("pace").addEventListener("input",()=>{$("pace-value").textContent=Number($("pace").value).toFixed(2)+"×"});
@@ -793,7 +1123,7 @@ $("script-file").addEventListener("change",async event=>{
   try{
     $("script").value=await file.text();
     $("script").dispatchEvent(new Event("input"));
-    $("status-detail").textContent=`Imported ${file.name}. Preview the storyboard before rendering.`;
+    $("status-detail").textContent=`${file.name} was imported. Preview the scene plan before rendering.`;
   }catch(error){$("status-detail").textContent=`Could not import script: ${error.message}`}
   event.target.value="";
 });
@@ -836,11 +1166,13 @@ function updateVoiceOptions(){
   voice.value=defaultVoices[language];
   $("voice-label").textContent=language==="hi"?"Kokoro Hindi voice":"Kokoro voice / installed RVC voice";
   $("language-note").textContent=language==="hi"?
-    "Hindi is synthesized locally; write your script in Hindi. Voice options are more limited than English.":
-    "English is generated locally; af_heart is Kokoro's highest-rated voice.";
+    "Local Kokoro Hindi voices can sound synthetic, especially on English names. For polished narration, provide a Hindi WAV below; write acronyms phonetically if needed.":
+    "English narration is generated locally. af_heart is the recommended default voice.";
   $("voiceover-label").textContent="Existing narration WAV (optional)";
   $("voiceover").placeholder="C:\\Audio\\narration.wav";
-  $("voiceover-note").textContent="Use this to supply an already-generated narration track.";
+  $("voiceover-note").textContent=language==="hi"?
+    "Optional: use a recorded or externally generated Hindi WAV for more natural narration.":
+    "Use this to supply an already-generated narration track.";
 }
 $("language").addEventListener("change",updateVoiceOptions);
 updateVoiceOptions();
@@ -867,9 +1199,10 @@ function renderDrafts(){
   const drafts=readDrafts(),target=$("draft-list");
   target.replaceChildren();
   $("draft-count").textContent=`${drafts.length} ${drafts.length===1?"draft":"drafts"}`;
+  $("home-draft-count").textContent=String(drafts.length);
   if(!drafts.length){
     const empty=document.createElement("div");empty.className="empty-plan";
-    empty.textContent="Drafts you save will appear here.";target.appendChild(empty);return;
+    empty.textContent="No saved drafts yet. Save a draft from the editor to continue later.";target.appendChild(empty);return;
   }
   for(const draft of drafts){
     const card=document.createElement("article");card.className="project-card";
@@ -893,12 +1226,49 @@ function renderDrafts(){
   }
 }
 $("save-draft").addEventListener("click",saveDraft);
+function renderDashboardProjects(projects){
+  const target=$("home-project-list");
+  target.replaceChildren();
+  const completed=projects.filter(project=>project.status==="complete").length;
+  $("home-video-count").textContent=String(completed);
+  $("home-project-summary").textContent=
+    `${projects.length} ${projects.length===1?"production":"productions"} on this device`;
+  if(!projects.length){
+    const empty=document.createElement("div");
+    empty.className="recent-empty";
+    empty.textContent="No productions yet. Start a video to see your work here.";
+    target.appendChild(empty);
+    return;
+  }
+  const recent=[...projects].sort((a,b)=>(Number(b.modified)||0)-(Number(a.modified)||0)).slice(0,5);
+  for(const project of recent){
+    const row=document.createElement("div");
+    row.className="recent-row";
+    row.setAttribute("role","listitem");
+    const name=document.createElement("strong");
+    name.className="recent-project-name";
+    name.textContent=project.title;
+    const date=document.createElement("span");
+    date.className="recent-project-date";
+    date.textContent=project.modified?
+      new Date(project.modified*1000).toLocaleDateString():"—";
+    const scenes=document.createElement("span");
+    scenes.className="recent-scenes";
+    scenes.textContent=String(Number(project.scene_count)||0);
+    const status=document.createElement("span");
+    status.className="project-status"+(project.status==="complete"?"":" in-progress");
+    status.textContent=project.status==="complete"?"Complete":"In progress";
+    row.append(name,date,scenes,status);
+    target.appendChild(row);
+  }
+}
 function renderProjects(projects){
+  renderDashboardProjects(projects);
   const target=$("project-list");target.replaceChildren();
   $("project-count").textContent=`${projects.length} ${projects.length===1?"project":"projects"}`;
   if(!projects.length){
     const empty=document.createElement("div");empty.className="empty-plan";
-    empty.textContent="No rendered projects found in the productions folder yet.";
+    empty.textContent="No rendered videos found. Completed productions will appear here.";
     target.appendChild(empty);return;
   }
   for(const project of projects){
@@ -927,7 +1297,7 @@ function renderProjects(projects){
     if(secondary.length){
       const details=document.createElement("details");
       const summary=document.createElement("summary");
-      summary.textContent=`Debug / captions / manifests (${secondary.length})`;
+      summary.textContent=`Captions & project details (${secondary.length})`;
       details.appendChild(summary);
       for(const file of secondary){
         const link=document.createElement("a");link.className="file-link";link.href=file.url;
@@ -980,6 +1350,13 @@ async function loadProjects(){
     target.replaceChildren();const message=document.createElement("div");
     message.className="empty-plan";message.textContent=`Could not load projects: ${error.message}`;target.appendChild(message);
     $("project-count").textContent="Unavailable";
+    $("home-project-list").replaceChildren();
+    const dashboardError=document.createElement("div");
+    dashboardError.className="recent-empty";
+    dashboardError.textContent=`Could not load recent productions: ${error.message}`;
+    $("home-project-list").appendChild(dashboardError);
+    $("home-project-summary").textContent="Production library unavailable";
+    $("home-video-count").textContent="—";
   }
 }
 function loadPreferences(){
@@ -1036,7 +1413,7 @@ function resetPreferences(){
 $("reset-settings").addEventListener("click",resetPreferences);
 async function cleanupStorage(target){
   if(target==="old-productions"&&!window.confirm(
-    "Delete completed production folders older than 30 days? This keeps the cache and removes rendered project output folders."
+    "Remove completed production folders older than 30 days? The media cache will be kept."
   ))return;
   $("storage-status").textContent="Cleaning…";
   try{
@@ -1133,7 +1510,7 @@ async function post(path,data){
 function visualNote(beat){
   const expected=Number(beat.estimated_duration)||0;
   const source=Number(beat.visual_duration)||0;
-  if(!beat.local_visual)return "Provider or generated fallback";
+  if(!beat.local_visual)return "Selected provider or animated fallback";
   if(beat.visual_fit==="held")return "Still image held for the scene";
   if(beat.visual_fit==="looped")return `Short clip: slowing/stretching ${source.toFixed(1)}s → ${expected.toFixed(1)}s (+${(expected-source).toFixed(1)}s); no tight loop`;
   if(beat.visual_fit==="trimmed")return `Will trim ${source.toFixed(1)}s → ${expected.toFixed(1)}s (−${(source-expected).toFixed(1)}s)`;
@@ -1208,8 +1585,8 @@ function paintJob(job){
   if(job.started_at)jobStartedAt=job.started_at*1000;
   const running=job.status==="running",failed=job.status==="failed";
   const cancelled=job.status==="cancelled";
-  $("status").textContent=job.status==="complete"?"Render complete":
-    failed?"Render failed":cancelled?"Render stopped":running?"Rendering":"Starting render";
+  $("status").textContent=job.status==="complete"?"Export complete":
+    failed?"Render failed":cancelled?"Render cancelled":running?"Rendering video":"Starting render";
   $("status-stage").textContent=job.progress?
     `${stageNames[job.progress.stage]||job.progress.stage}${job.progress.phase==="complete"?" complete":""}`:
     "Preparing local assets";
@@ -1225,9 +1602,9 @@ function paintJob(job){
     updateSceneProgress(job.progress);
   }
   $("status-detail").textContent=job.error||job.output||
-    (running&&job.cancel_requested?"Stopping render and its child processes…":
-      cancelled?"Render cancelled. Any partial output has been left in the production folder.":
-      running?"Render is active. Stage estimates update as work completes.":"");
+    (running&&job.cancel_requested?"Stopping the render and its related processes…":
+    cancelled?"Render cancelled. Any partial output remains in the project folder.":
+    running?"Rendering is in progress. Stage estimates update as work completes.":"");
   $("logs").textContent=(job.logs||[]).join("");
   $("logs").scrollTop=$("logs").scrollHeight;
   if(job.files)renderFiles(job.files);
@@ -1268,17 +1645,17 @@ function updateDraftStats(){
 $("script").addEventListener("input",updateDraftStats);
 updateDraftStats();
 $("preview").onclick=async()=>{
-  $("status").textContent="Checking storyboard…";$("status-stage").textContent="Pre-render check";
+  $("status").textContent="Preparing scene preview…";$("status-stage").textContent="Checking project";
   try{const data=await post("/api/preview",options());showPlan(data);
-    $("status").textContent="Storyboard ready";
-    $("status-detail").textContent="Scene timing is estimated from word count; local clip mismatches are shown on each card."}
-  catch(error){$("status").textContent="Preview failed";$("status-detail").textContent=error.message}
+    $("status").textContent="Scene preview ready";
+    $("status-detail").textContent="Timing is estimated from narration length. Review each scene for visual fit before rendering."}
+  catch(error){$("status").textContent="Preview unavailable";$("status-detail").textContent=error.message}
 };
 $("render").onclick=async()=>{
   $("render").disabled=true;$("logs").textContent="";renderFiles([]);
   $("cancel-render").hidden=true;$("cancel-render").disabled=false;
-  $("status").textContent="Checking render setup…";$("status-stage").textContent="Pre-render check";
-  $("progress-bar").style.width="0%";$("progress-label").textContent="Pre-render check";
+  $("status").textContent="Preparing render…";$("status-stage").textContent="Checking project";
+  $("progress-bar").style.width="0%";$("progress-label").textContent="Preparing render";
   try{
     const settings=options();
     showPlan(await post("/api/preview",settings));
@@ -1286,7 +1663,7 @@ $("render").onclick=async()=>{
     activeJob=job.id;jobStartedAt=Date.now();jobEndedAt=null;lastJob=null;
     pollJob();
   }catch(error){
-    $("status").textContent="Could not start";$("status-stage").textContent="Check settings";
+    $("status").textContent="Render could not start";$("status-stage").textContent="Review settings";
     $("status-dot").className="dot failed";$("status-detail").textContent=error.message;
     $("render").disabled=false;
     $("cancel-render").hidden=true;

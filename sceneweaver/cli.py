@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
 import time
 from pathlib import Path
 
 from .core import interpret_manuscript, project_name, write_overview
-from .film import FilmBuilder, safe_video_name
+from .film import FilmBuilder, cleanup_intermediate_files, safe_video_name
 from .captions import SubtitleWriter
 from .progress import report_progress
 from .media import VisualProviderError
@@ -122,13 +121,14 @@ def main(argv: list[str] | None = None) -> int:
     destination = Path(args.output).resolve() / project_name(plan.title)
     destination.mkdir(parents=True, exist_ok=True)
     overview = write_overview(plan, destination / "production-plan.html")
-    shutil.copyfile(overview, destination / "storyboard.html")
     print(f"Preview: {overview}")
     if args.preview:
         return 0
 
     cache = Path(args.cache).resolve()
     builder = FilmBuilder(root)
+    generated_narration = None
+    converted_narration = None
     if args.voiceover:
         narration = args.voiceover.expanduser().resolve()
         if not narration.is_file():
@@ -136,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         scene_durations = None
     else:
         narration = destination / "narration.wav"
+        generated_narration = narration
         print("[narration] Preparing voice track.", flush=True)
         try:
             _, scene_durations = Narrator(root).narrate_segments(
@@ -152,9 +153,10 @@ def main(argv: list[str] | None = None) -> int:
         conversion_started = time.monotonic()
         report_progress("converting", 0, 1, phase="started",
                         started_at=conversion_started)
+        converted_narration = destination / "converted-narration.wav"
         narration = RVCConverter(root / "rvc_models").convert(
             narration,
-            destination / "converted-narration.wav",
+            converted_narration,
             args.rvc_model,
             args.rvc_pitch,
             args.device,
@@ -218,6 +220,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     except VisualProviderError as error:
         raise SystemExit(str(error)) from None
+    cleanup_intermediate_files([
+        path for path in (generated_narration, converted_narration)
+        if path is not None
+    ])
     print(f"Production: {film}")
     return 0
 
