@@ -70,6 +70,21 @@
     textarea:focus,input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px #28747724}
     .editor-meta{display:flex;justify-content:space-between;gap:10px;margin-top:8px;
       color:var(--muted);font-size:11px}
+    .shot-index-panel{margin-top:9px;padding:10px;border:1px solid var(--line);
+      border-radius:8px;background:var(--soft)}
+    .shot-index-heading{display:flex;justify-content:space-between;gap:10px;
+      color:var(--muted);font-size:10px}
+    .shot-index-heading strong{color:var(--ink);font-size:11px}
+    .shot-index-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));
+      gap:6px;max-height:150px;overflow:auto;margin-top:7px}
+    .shot-index-item{display:flex;align-items:flex-start;gap:7px;min-width:0;
+      padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--panel);
+      color:var(--ink);font-size:10px;text-align:left;cursor:pointer}
+    .shot-index-item:hover,.shot-index-item:focus-visible{border-color:var(--accent)}
+    .shot-index-number{flex:none;color:var(--accent);font-weight:850;
+      font-variant-numeric:tabular-nums}
+    .shot-index-direction{min-width:0;overflow-wrap:anywhere}
+    .shot-index-empty{grid-column:1/-1;margin:0;color:var(--muted);font-size:10px}
     .storyboard{padding:18px;min-height:170px}
     .scene-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
     .scene{min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px;
@@ -95,6 +110,26 @@
     .group-title{margin:0 0 5px;color:var(--accent);font-size:10px;font-weight:850;
       letter-spacing:.12em;text-transform:uppercase}
     label{display:block;color:#5c5e65;font-size:11px;font-weight:750;margin:11px 0 5px}
+    .setting-label-row{display:flex;align-items:center;gap:6px;margin:11px 0 5px}
+    .setting-label-row label{margin:0}
+    details.info-tip{position:relative;display:inline-block;min-width:0;border:0;
+      border-radius:0;background:transparent}
+    details.info-tip>summary{display:inline-flex;padding:0;color:var(--accent);
+      font-size:13px;font-weight:800;line-height:1;list-style:none}
+    details.info-tip>summary:after{content:none}
+    details.info-tip>summary::-webkit-details-marker{display:none}
+    details.info-tip>span{display:none;position:absolute;z-index:20;top:20px;left:0;
+      width:230px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;
+      background:#292b31;color:#fff;font-size:10px;font-weight:500;line-height:1.45;
+      box-shadow:0 6px 18px #0002}
+    details.info-tip[open]>span,details.info-tip:hover>span,
+    details.info-tip:focus-within>span{display:block}
+    details.advanced-settings{margin-top:12px;border:1px solid var(--line);
+      border-radius:8px;background:#faf9f6}
+    details.advanced-settings>summary{padding:9px 10px;font-size:11px}
+    .advanced-content{padding:0 10px 10px}
+    input[type=number]{width:100%;border:1px solid var(--line);border-radius:8px;
+      padding:9px;background:#fff;color:var(--ink);font-size:12px;outline:none}
     input[type=text],input[type=password],select{width:100%;border:1px solid var(--line);
       border-radius:8px;padding:9px;background:#fff;color:var(--ink);font-size:12px;outline:none}
     input[type=range]{width:100%;accent-color:var(--accent)}
@@ -108,6 +143,19 @@
     .provider-config{margin-top:9px;padding:10px;border:1px dashed var(--line);
       border-radius:8px;background:#f4f2eb}
     .provider-config label{margin-top:0}
+    .dependent-settings{margin-top:9px;padding:9px 10px;border-left:2px solid var(--accent);
+      border-radius:0 7px 7px 0;background:var(--soft)}
+    .dependent-settings label:first-child{margin-top:0}
+    .inline-setting-toggle{display:flex;align-items:center;gap:8px;margin:9px 0 0;
+      padding:8px;border-radius:7px;background:#f4f3f0;font-size:10px}
+    .inline-setting-toggle input{margin:0;accent-color:var(--accent)}
+    .manuscript-guide{margin:8px 0;border-radius:8px;background:var(--soft)}
+    .manuscript-guide>summary{padding:9px 10px;color:var(--accent);font-size:11px}
+    .manuscript-guide-content{padding:0 12px 10px;color:var(--muted);
+      font-size:10px;line-height:1.55}
+    .manuscript-guide-content p{margin:6px 0}
+    .manuscript-guide-content pre{overflow:auto;margin:8px 0;padding:9px;
+      border-radius:6px;background:var(--panel);color:var(--ink);font:10px/1.5 ui-monospace,Consolas,monospace}
     .bottom-dock{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,.7fr);
       gap:14px;margin-top:18px}
     details{min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px}
@@ -750,7 +798,23 @@
               <input id="script-file" type="file" accept=".txt,text/plain" hidden>
             </div>
           </div>
-          <p class="hint">Add a TITLE, use [SHOT: ...] to direct a scene, and [PAUSE] to add a narration break. Drafts are saved in this browser.</p>
+          <p class="hint">Add a TITLE and one [SHOT: ...] marker per scene. Expand the guide for visual and local-media examples. [PAUSE] adds a narration break. Drafts are saved in this browser.</p>
+          <details class="manuscript-guide" id="manuscript-guide">
+            <summary>Manuscript &amp; local media guide</summary>
+            <div class="manuscript-guide-content">
+              <p>Each <code>[SHOT: ...]</code> starts a scene. Put the visual direction in the marker and its narration below it. Use one marker for each scene.</p>
+              <p>Narration before the first marker becomes an opening scene and counts as shot 1; without opening narration, the first marker is shot 1.</p>
+              <pre>TITLE: A short video title
+
+[SHOT: Three stages: seed, sprout, mature plant]
+Narration for the first scene.
+
+[SHOT: type=image; A close-up of Earth from orbit]
+Narration for the second scene.</pre>
+              <p>Use <code>type=image</code> when you want a scene to use the selected visual provider or its assigned local image/video. Unmarked shots use the same provider behavior.</p>
+              <p>For local media, choose <strong>Local media</strong> as the scene source and set its folder. Numbered names map directly to shot numbers: <code>scene-007.mp4</code> is shot 7; images and videos are both supported. Numbered files may skip shots, which then use the selected fallback. If any file is numbered, number every supported file as <code>scene-&lt;shot-number&gt;.&lt;extension&gt;</code> and do not mix in other names. With no numbered files, unnumbered files retain sequential natural-name order from shot 1.</p>
+            </div>
+          </details>
           <textarea id="script" spellcheck="false">TITLE: The Quiet Power of Small Habits
 
 [SHOT: a sunlit kitchen in the early morning]
@@ -758,6 +822,15 @@ Most meaningful change begins quietly. One small choice, repeated often, can res
 
 [SHOT: a path through a green park after rain]
 Give that small beginning time, and it can take you somewhere unexpected. [PAUSE] Start with one step.</textarea>
+          <div class="shot-index-panel" aria-label="Manuscript shot index">
+            <div class="shot-index-heading">
+              <strong>Shot index</strong>
+              <span id="shot-index-count">Numbers match scene-001 local files</span>
+            </div>
+            <div class="shot-index-list" id="shot-index-list" aria-live="polite">
+              <p class="shot-index-empty">Shot numbers will appear here as you write.</p>
+            </div>
+          </div>
           <div class="editor-meta"><span>Use [SHOT: ...] to start a new visual scene</span>
             <span id="script-stats">0 scenes · 0 words</span></div>
         </section>
@@ -784,6 +857,13 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
             <option value="ne">Nepali (narration WAV)</option>
           </select>
           <p class="note" id="language-note">English narration is generated locally.</p>
+          <label for="voice-source">Narration source</label>
+          <select id="voice-source" autocomplete="off">
+            <option value="kokoro">Local Kokoro voices · fast</option>
+            <option value="rvc">Installed RVC model · custom voice</option>
+            <option value="voiceover">Existing WAV · highest control</option>
+          </select>
+          <p class="note" id="voice-source-note">Choose a local built-in voice, a custom installed voice, or your own recorded narration.</p>
           <label for="voice" id="voice-label">Kokoro voice / installed RVC voice</label>
           <select id="voice" autocomplete="off">
             <option>af_heart</option><option>af_bella</option><option>af_nicole</option>
@@ -795,12 +875,14 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
           <label for="voiceover" id="voiceover-label">Existing narration WAV (optional)</label>
           <input id="voiceover" type="text" placeholder="C:\Audio\narration.wav">
           <p class="note" id="voiceover-note"></p>
-          <label for="pitch">RVC pitch <span id="pitch-value">0 semitones</span></label>
+          <label for="pitch" id="pitch-label">RVC pitch <span id="pitch-value">0 semitones</span></label>
           <input id="pitch" type="range" min="-12" max="12" value="0" step="1">
           <label for="music">Music file path (optional)</label>
           <input id="music" type="text" placeholder="C:\Music\ambient.mp3">
-          <label for="music-volume">Music volume <span id="volume-value">0.12</span></label>
-          <input id="music-volume" type="range" min="0" max="0.5" value="0.12" step="0.01">
+          <div class="dependent-settings" id="music-config" hidden>
+            <label for="music-volume">Music volume <span id="volume-value">0.12</span></label>
+            <input id="music-volume" type="range" min="0" max="0.5" value="0.12" step="0.01">
+          </div>
         </div>
         <div class="group">
           <p class="group-title">Scene visuals</p>
@@ -817,7 +899,7 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
           <div class="provider-config" id="local-visuals-config" hidden>
             <label for="visuals-dir">Local media folder</label>
             <input id="visuals-dir" type="text" placeholder="C:\Media\My scenes">
-            <p class="note">Files are assigned in natural filename order. Name imported clips scene-001.mp4, scene-002.mp4, and so on. <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Read the clip import guide</a></p>
+            <p class="note">Number files as scene-001.mp4, scene-002.png, and so on to map them to exact shots; gaps are allowed. Use all-numbered names in that folder, or use unnumbered files for sequential assignment. Images and videos are accepted. <a class="text-link" href="/docs/CLOUD_VIDEO.md" target="_blank" rel="noreferrer">Read the clip import guide</a></p>
           </div>
           <div class="provider-config" id="pixabay-config" hidden>
             <label for="pixabay-key">Pixabay API key (optional)</label>
@@ -837,25 +919,67 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
           <p class="note" id="image-provider-note" hidden>Scene prompts are sent to the selected image service. If generation fails, the render stops with an error instead of silently substituting Simple visuals.</p>
         </div>
         <div class="group">
-          <p class="group-title">Captions & export</p>
-          <label for="caption-style">Caption style</label>
-          <select id="caption-style">
-            <option value="clean" selected>Clean · recommended</option>
-            <option value="compact">Compact</option>
+          <p class="group-title">Rendering quality &amp; performance</p>
+          <div class="setting-label-row">
+            <label for="quality">Rendering quality</label>
+            <details class="info-tip"><summary aria-label="About rendering quality" aria-describedby="quality-tip">ⓘ</summary>
+              <span id="quality-tip" role="tooltip">Choose a preset for output resolution and encoding quality. Higher settings look sharper but take longer and use more resources.</span>
+            </details>
+          </div>
+          <select id="quality">
+            <option value="preview">Preview · 480p</option>
+            <option value="low">Low Quality · 720p</option>
+            <option value="medium" selected>Medium Quality · 1080p</option>
+            <option value="high">High Quality · 4K</option>
           </select>
-          <p class="note">Captions use short, timed phrases and safe margins. Optional word highlighting appears in ASS captions and burned-in video.</p>
-          <label for="whisper">Whisper subtitle model</label>
-          <select id="whisper"><option>tiny</option><option selected>base</option>
+          <p class="note">Preview is quickest for checking scenes; use High for final delivery when your computer can handle 4K rendering.</p>
+          <details class="advanced-settings">
+            <summary>Advanced performance</summary>
+            <div class="advanced-content">
+              <div class="setting-label-row">
+                <label for="render-fps">Frame rate</label>
+                <details class="info-tip"><summary aria-label="About frame rate" aria-describedby="fps-tip">ⓘ</summary>
+                  <span id="fps-tip" role="tooltip">Controls animation smoothness. Higher frame rates create more frames and generally increase render time; use 24 or 30 for most projects, or 60 for smoother motion.</span>
+                </details>
+              </div>
+              <select id="render-fps">
+                <option value="24">24 fps</option>
+                <option value="30" selected>30 fps</option>
+                <option value="60">60 fps</option>
+              </select>
+              <div class="setting-label-row">
+                <label for="render-threads">CPU workers</label>
+                <details class="info-tip"><summary aria-label="About CPU workers" aria-describedby="threads-tip">ⓘ</summary>
+                  <span id="threads-tip" role="tooltip">Sets how many FFmpeg encoding workers to use. Higher values can speed encoding but consume more CPU and memory. Leave at 0 to let FFmpeg choose automatically.</span>
+                </details>
+              </div>
+              <input id="render-threads" type="number" min="0" step="1" value="0">
+              <p class="note">0 = automatic. Set a positive number only if you want to control CPU use.</p>
+            </div>
+          </details>
+        </div>
+        <div class="group">
+          <p class="group-title">Captions & export</p>
+          <div class="dependent-settings" id="caption-config" hidden>
+            <label for="caption-style">Caption style</label>
+            <select id="caption-style">
+              <option value="clean" selected>Clean · recommended</option>
+              <option value="compact">Compact</option>
+            </select>
+            <p class="note">Captions use short, timed phrases and safe margins. Optional word highlighting appears in ASS captions and burned-in video.</p>
+            <label for="whisper">Whisper subtitle model</label>
+            <select id="whisper"><option>tiny</option><option selected>base</option>
             <option>small</option><option>medium</option><option>large-v3</option></select>
+            <label class="inline-setting-toggle"><input id="caption-highlight" type="checkbox" checked> Highlight spoken words</label>
+            <p class="note">SRT captions are exported separately. Turn on “Burn captions into video” to include them in the MP4.</p>
+          </div>
           <div class="check-grid">
             <label><input id="vertical" type="checkbox"> Vertical format · 9:16</label>
             <label><input id="captions" type="checkbox" checked> Export SRT captions</label>
-            <label><input id="burn" type="checkbox"> Burn captions into video</label>
-            <label><input id="caption-highlight" type="checkbox" checked> Highlight spoken words</label>
-            <label><input id="cuda" type="checkbox"> Use NVIDIA CUDA</label>
+            <label id="burn-setting"><input id="burn" type="checkbox"> Burn captions into video</label>
+            <label id="cuda-setting"><input id="cuda" type="checkbox"> Use NVIDIA CUDA</label>
             <label><input id="no-cache" type="checkbox"> Regenerate narration</label>
           </div>
-          <p class="note">SRT captions are exported separately. Select “Burn captions into video” to include them in the MP4.</p>
         </div>
       </aside>
     </div>
@@ -929,18 +1053,35 @@ Give that small beginning time, and it can take you somewhere unexpected. [PAUSE
             <option value="hm_omega">hm_omega · Hindi</option><option value="hm_psi">hm_psi · Hindi</option></select>
           <label for="settings-pace">Narration pace <span id="settings-pace-value">1.00×</span></label>
           <input id="settings-pace" type="range" min="0.75" max="1.25" value="1" step="0.05">
-          <label for="settings-whisper">Whisper caption model</label>
-          <select id="settings-whisper"><option>tiny</option><option selected>base</option>
-            <option>small</option><option>medium</option><option>large-v3</option></select>
-          <p class="note">tiny is fastest for low-RAM/CPU sessions; base is a practical default. small, medium, and large-v3 need more RAM and VRAM.</p>
-          <label for="settings-caption-style">Default caption style</label>
-          <select id="settings-caption-style">
-            <option value="clean">Clean · recommended</option>
-            <option value="compact">Compact</option>
+          <label for="settings-quality">Default rendering quality</label>
+          <select id="settings-quality">
+            <option value="preview">Preview · 480p</option><option value="low">Low Quality · 720p</option>
+            <option value="medium" selected>Medium Quality · 1080p</option><option value="high">High Quality · 4K</option>
           </select>
-          <div class="check-grid"><label><input id="settings-vertical" type="checkbox"> Default to 9:16</label>
-            <label><input id="settings-captions" type="checkbox" checked> Create SRT captions by default</label>
-            <label><input id="settings-caption-highlight" type="checkbox" checked> Highlight spoken word in ASS / video</label></div>
+          <details class="advanced-settings">
+            <summary>Advanced rendering defaults</summary>
+            <div class="advanced-content">
+              <label for="settings-fps">Default frame rate</label>
+              <select id="settings-fps"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select>
+              <label for="settings-threads">Default CPU workers</label>
+              <input id="settings-threads" type="number" min="0" step="1" value="0">
+              <p class="note">0 lets FFmpeg choose automatically. Higher worker counts can increase CPU and memory use.</p>
+            </div>
+          </details>
+          <label class="inline-setting-toggle"><input id="settings-captions" type="checkbox" checked> Create SRT captions by default</label>
+          <div class="dependent-settings" id="settings-caption-config" hidden>
+            <label for="settings-whisper">Whisper caption model</label>
+            <select id="settings-whisper"><option>tiny</option><option selected>base</option>
+              <option>small</option><option>medium</option><option>large-v3</option></select>
+            <p class="note">tiny is fastest for low-RAM/CPU sessions; base is a practical default. small, medium, and large-v3 need more RAM and VRAM.</p>
+            <label for="settings-caption-style">Default caption style</label>
+            <select id="settings-caption-style">
+              <option value="clean">Clean · recommended</option>
+              <option value="compact">Compact</option>
+            </select>
+            <label class="inline-setting-toggle"><input id="settings-caption-highlight" type="checkbox" checked> Highlight spoken word in ASS / video</label>
+          </div>
+          <div class="check-grid"><label><input id="settings-vertical" type="checkbox"> Default to 9:16</label></div>
           <div class="settings-actions"><button class="primary" id="save-settings">Save preferences</button><button class="secondary" id="reset-settings">Reset defaults</button><span class="settings-status" id="settings-status"></span></div>
         </section>
         <section class="card settings-card">
@@ -1111,6 +1252,7 @@ fetch("/api/system").then(r=>r.json()).then(status=>{
 $("pace").addEventListener("input",()=>{$("pace-value").textContent=Number($("pace").value).toFixed(2)+"×"});
 $("pitch").addEventListener("input",()=>{$("pitch-value").textContent=$("pitch").value+" semitones"});
 $("music-volume").addEventListener("input",()=>{$("volume-value").textContent=Number($("music-volume").value).toFixed(2)});
+$("music").addEventListener("input",updateProductionControls);
 $("settings-pace").addEventListener("input",()=>{
   const pace=Number($("settings-pace").value).toFixed(2)+"×";
   $("settings-pace").title=pace;
@@ -1127,56 +1269,141 @@ $("script-file").addEventListener("change",async event=>{
   }catch(error){$("status-detail").textContent=`Could not import script: ${error.message}`}
   event.target.value="";
 });
-$("burn").onchange=()=>{if($("burn").checked)$("captions").checked=true};
-$("captions").onchange=()=>{if(!$("captions").checked)$("burn").checked=false};
+$("burn").onchange=()=>{if($("burn").checked)$("captions").checked=true;updateProductionControls()};
+$("captions").onchange=()=>{if(!$("captions").checked)$("burn").checked=false;updateProductionControls()};
 const kokoroVoices={
   en:["af_heart","af_bella","af_nicole","af_sarah","am_adam","am_michael","am_fenrir","bf_emma","bm_george"],
   hi:["hf_alpha","hf_beta","hm_omega","hm_psi"]
 };
 const defaultVoices={en:"af_heart",hi:"hf_alpha"};
 let rvcModels=[];
+function updateProductionControls(){
+  const captionsEnabled=$("captions").checked;
+  $("music-config").hidden=!$("music").value.trim();
+  $("caption-config").hidden=!captionsEnabled;
+  $("burn-setting").hidden=!captionsEnabled;
+  $("cuda-setting").hidden=!captionsEnabled&&$("voice-source").value!=="rvc";
+}
+function updatePreferenceControls(){
+  $("settings-caption-config").hidden=!$("settings-captions").checked;
+}
+$("settings-captions").addEventListener("change",updatePreferenceControls);
 function updateVoiceOptions(){
   const language=$("language").value;
   const voice=$("voice");
-  voice.replaceChildren();
-  for(const name of kokoroVoices[language]||[]){
-    const option=document.createElement("option");
-    option.value=name;
-    option.textContent=language==="en"&&name==="af_heart"?
-      `${name} · recommended`:name;
-    voice.appendChild(option);
+  const source=$("voice-source");
+  if(language==="ne"){
+    source.value="voiceover";
   }
+  voice.replaceChildren();
   if(language==="ne"){
     const option=document.createElement("option");
     option.value="af_heart";option.textContent="Unavailable for Nepali";
     voice.appendChild(option);
+    voice.value="af_heart";
     voice.disabled=true;
+    source.disabled=true;
     $("voice-label").textContent="Built-in voice";
+    $("voice-source-note").textContent="Nepali requires an existing narration WAV.";
     $("language-note").textContent="Kokoro has no Nepali voice; provide a Nepali narration WAV below.";
     $("voiceover-label").textContent="Nepali narration WAV (required)";
     $("voiceover").placeholder="C:\\Audio\\nepali-narration.wav";
     $("voiceover-note").textContent="Use a WAV file containing the Nepali narration.";
+    $("voiceover").style.display="";
+    $("voiceover-label").style.display="";
+    $("pitch").style.display="none";
+    $("pitch-label").style.display="none";
     return;
   }
-  for(const name of rvcModels){
+  source.disabled=false;
+  if(source.value==="voiceover"){
     const option=document.createElement("option");
-    option.value="rvc:"+name;option.textContent="RVC · "+name;voice.appendChild(option);
+    option.value=defaultVoices[language];option.textContent="WAV supplies the voice";
+    voice.appendChild(option);
+    voice.disabled=true;
+    voice.value=option.value;
+    $("voice-label").textContent="Voice supplied by WAV";
+    $("voice-source-note").textContent="The selected WAV is used directly; Kokoro and RVC are skipped.";
+    $("voiceover-label").textContent="Existing narration WAV";
+    $("voiceover").placeholder="C:\\Audio\\narration.wav";
+    $("voiceover-note").textContent="Use a recorded or externally generated WAV for the most natural result.";
+    $("voiceover").style.display="";
+    $("voiceover-label").style.display="";
+    $("pitch").style.display="none";
+    $("pitch-label").style.display="none";
+  }else if(source.value==="rvc"){
+    if(!rvcModels.length){
+      const option=document.createElement("option");
+      option.value="";option.textContent="No RVC models installed";
+      voice.appendChild(option);
+    }else{
+      for(const name of rvcModels){
+        const option=document.createElement("option");
+        option.value="rvc:"+name;option.textContent="RVC · "+name;voice.appendChild(option);
+      }
+    }
+    voice.disabled=!rvcModels.length;
+    $("voice-label").textContent="Installed RVC voice";
+    $("voice-source-note").textContent="RVC converts the local Kokoro narration into a custom installed voice.";
+    $("voiceover").style.display="none";
+    $("voiceover-label").style.display="none";
+    $("pitch").style.display="";
+    $("pitch-label").style.display="";
+  }else{
+    for(const name of kokoroVoices[language]||[]){
+      const option=document.createElement("option");
+      option.value=name;
+      option.textContent=language==="en"&&name==="af_heart"?
+        `${name} · recommended`:name;
+      voice.appendChild(option);
+    }
+    voice.disabled=false;
+    voice.value=defaultVoices[language];
+    $("voice-label").textContent=language==="hi"?"Kokoro Hindi voice":"Kokoro voice";
+    $("voice-source-note").textContent="Fast, fully local narration. A custom RVC voice or WAV can improve naturalness.";
+    $("voiceover").style.display="none";
+    $("voiceover-label").style.display="none";
+    $("pitch").style.display="none";
+    $("pitch-label").style.display="none";
   }
-  voice.disabled=false;
-  voice.value=defaultVoices[language];
-  $("voice-label").textContent=language==="hi"?"Kokoro Hindi voice":"Kokoro voice / installed RVC voice";
   $("language-note").textContent=language==="hi"?
     "Local Kokoro Hindi voices can sound synthetic, especially on English names. For polished narration, provide a Hindi WAV below; write acronyms phonetically if needed.":
-    "English narration is generated locally. af_heart is the recommended default voice.";
-  $("voiceover-label").textContent="Existing narration WAV (optional)";
-  $("voiceover").placeholder="C:\\Audio\\narration.wav";
-  $("voiceover-note").textContent=language==="hi"?
-    "Optional: use a recorded or externally generated Hindi WAV for more natural narration.":
-    "Use this to supply an already-generated narration track.";
+    "English narration is generated locally or supplied by the selected source.";
 }
-$("language").addEventListener("change",updateVoiceOptions);
+$("language").addEventListener("change",()=>{updateVoiceOptions();updateProductionControls()});
+$("voice-source").addEventListener("change",()=>{updateVoiceOptions();updateProductionControls()});
 updateVoiceOptions();
+updateProductionControls();
 const DRAFTS_KEY="sceneweaver.drafts.v1",PREFERENCES_KEY="sceneweaver.preferences.v1";
+function validateRenderSettings(settings){
+  if(!["preview","low","medium","high"].includes(settings.quality))
+    throw Error("Choose a rendering quality preset.");
+  if(![24,30,60].includes(settings.fps))
+    throw Error("Choose a frame rate of 24, 30, or 60 fps.");
+  if(!Number.isSafeInteger(settings.threads)||settings.threads<0)
+    throw Error("CPU workers must be zero (automatic) or a positive whole number.");
+  return settings;
+}
+function renderSettingsFromUI(){
+  return validateRenderSettings({
+    quality:$("quality").value,
+    fps:Number($("render-fps").value),
+    threads:Number($("render-threads").value)
+  });
+}
+function applyRenderSettings(settings,includeDefaults=false){
+  const quality=["preview","low","medium","high"].includes(settings.quality)?
+    settings.quality:"medium";
+  const fps=[24,30,60].includes(Number(settings.fps))?String(settings.fps):"30";
+  const threads=Number.isSafeInteger(Number(settings.threads))&&Number(settings.threads)>=0?
+    String(Number(settings.threads)):"0";
+  $("quality").value=quality;$("render-fps").value=fps;$("render-threads").value=threads;
+  if(includeDefaults){
+    $("settings-quality").value=quality;
+    $("settings-fps").value=fps;
+    $("settings-threads").value=threads;
+  }
+}
 function readDrafts(){
   try{
     const saved=JSON.parse(localStorage.getItem(DRAFTS_KEY)||"[]");
@@ -1187,8 +1414,12 @@ function saveDraft(){
   const script=$("script").value.trim();
   if(!script){$("status-detail").textContent="Enter a manuscript before saving a draft.";return}
   const title=(script.match(/^\s*(?:#+\s*)?TITLE\s*:\s*(.+?)\s*$/im)||[])[1]||"Untitled draft";
+  let render_settings;
+  try{render_settings=renderSettingsFromUI()}
+  catch(error){$("status-detail").textContent=error.message;return}
   const drafts=readDrafts();
-  drafts.unshift({id:Date.now().toString(36),title:title.trim(),script,savedAt:new Date().toISOString()});
+  drafts.unshift({id:Date.now().toString(36),title:title.trim(),script,
+    render_settings,savedAt:new Date().toISOString()});
   try{
     localStorage.setItem(DRAFTS_KEY,JSON.stringify(drafts.slice(0,30)));
     renderDrafts();
@@ -1213,7 +1444,9 @@ function renderDrafts(){
     const actions=document.createElement("div");actions.className="project-files";
     const open=document.createElement("button");open.className="primary";open.textContent="Continue editing";
     open.addEventListener("click",()=>{
-      $("script").value=draft.script;$("script").dispatchEvent(new Event("input"));openStudio();
+      $("script").value=draft.script;$("script").dispatchEvent(new Event("input"));
+      if(draft.render_settings)applyRenderSettings(draft.render_settings);
+      openStudio();
     });
     const remove=document.createElement("button");remove.className="secondary";remove.textContent="Delete";
     remove.addEventListener("click",()=>{
@@ -1367,13 +1600,20 @@ function loadPreferences(){
   $("settings-language").value=saved.language||"en";
   $("settings-pace").value=saved.pace||"1";
   $("settings-pace-value").textContent=Number($("settings-pace").value).toFixed(2)+"×";
+  applyRenderSettings({
+    quality:saved.quality||"medium",fps:saved.fps||30,threads:saved.threads||0
+  },true);
   $("settings-voice").value=saved.voice||"af_heart";
   $("settings-whisper").value=saved.whisper||"base";
   $("settings-caption-style").value=saved.caption_style||"clean";
   $("settings-caption-highlight").checked=saved.caption_highlight!==false;
   $("settings-vertical").checked=Boolean(saved.vertical);
   $("settings-captions").checked=saved.captions!==false;
-  $("language").value=saved.language||"en";updateVoiceOptions();
+  updatePreferenceControls();
+  $("language").value=saved.language||"en";
+  $("voice-source").value=saved.voice_source||
+    (typeof saved.voice==="string"&&saved.voice.startsWith("rvc:")?"rvc":"kokoro");
+  updateVoiceOptions();
   if(saved.voice&&Array.from($("voice").options).some(option=>option.value===saved.voice))
     $("voice").value=saved.voice;
   $("provider").value=workflowProvider||saved.provider||"none";
@@ -1387,10 +1627,22 @@ function loadPreferences(){
   updateProviderFields();
 }
 function savePreferences(){
+  let renderSettings;
+  try{
+    renderSettings=validateRenderSettings({
+      quality:$("settings-quality").value,
+      fps:Number($("settings-fps").value),
+      threads:Number($("settings-threads").value)
+    });
+  }catch(error){$("settings-status").textContent=error.message;return}
   const saved={
     provider:$("settings-provider").value,
     language:$("settings-language").value,voice:$("settings-voice").value,
+    voice_source:$("voice-source").value,
     pace:Number($("settings-pace").value),whisper:$("settings-whisper").value,
+    quality:renderSettings.quality,
+    fps:renderSettings.fps,
+    threads:renderSettings.threads,
     caption_style:$("settings-caption-style").value,
     caption_highlight:$("settings-caption-highlight").checked,
     vertical:$("settings-vertical").checked,captions:$("settings-captions").checked
@@ -1457,6 +1709,7 @@ function updateProviderFields(){
   $("pexels-config").hidden=provider!=="pexels"&&provider!=="auto";
   $("huggingface-config").hidden=provider!=="huggingface";
   $("image-provider-note").hidden=provider!=="pollinations"&&provider!=="huggingface";
+  updateProductionControls();
 }
 $("provider").addEventListener("change",updateProviderFields);
 fetch("/api/config").then(async response=>{
@@ -1473,8 +1726,10 @@ renderDrafts();
 loadProjects();
 function options(){
   const provider=$("provider").value;
+  const renderSettings=renderSettingsFromUI();
   const settings={script:$("script").value,language:$("language").value,voice:$("voice").value,
   pace:Number($("pace").value),provider:$("provider").value,music:$("music").value.trim(),
+  quality:renderSettings.quality,fps:renderSettings.fps,threads:renderSettings.threads,
   visuals_dir:provider==="local"?$("visuals-dir").value.trim():"",
   rvc_pitch:Number($("pitch").value),
   voiceover:$("voiceover").value.trim(),whisper_model:$("whisper").value,
@@ -1521,6 +1776,7 @@ function showPlan(data){
   $("project-title").textContent=data.title;
   $("plan-summary").textContent=`${data.beats.length} scenes · ${data.words} words · about ${data.minutes} min`;
   $("script-stats").textContent=`${data.beats.length} scenes · ${data.words} words`;
+  renderShotIndex(data.beats,data.words);
   $("scene-list").innerHTML=data.beats.map((beat,i)=>
     `<article class="scene" data-scene="${i}">
       <div class="scene-title"><span>${String(i+1).padStart(2,"0")} · ${escapeHtml(beat.direction)}</span>
@@ -1530,9 +1786,69 @@ function showPlan(data){
         <div><small>Estimated voice</small><strong>${Number(beat.estimated_duration).toFixed(1)}s</strong></div>
         <div><small>Actual voice</small><strong class="actual-duration">Pending render</strong></div>
         <div style="grid-column:1/-1"><small>Visual</small>
-          <strong class="visual-name">${escapeHtml(beat.local_visual||"Provider / generated fallback")}</strong></div>
+          <strong class="visual-name">${escapeHtml(beat.visual_source||beat.local_visual||"Provider / generated fallback")}</strong></div>
         <div class="mismatch">${escapeHtml(visualNote(beat))}</div>
       </div></article>`).join("");
+}
+function renderShotIndex(beats,wordCount){
+  const target=$("shot-index-list");
+  $("shot-index-count").textContent=
+    `${beats.length} ${beats.length===1?"scene":"scenes"} · numbered like scene-001 files`;
+  if(Number.isFinite(wordCount))
+    $("script-stats").textContent=`${beats.length} scenes · ${wordCount} words`;
+  if(!beats.length){
+    target.innerHTML='<p class="shot-index-empty">Add narration after TITLE or a [SHOT: ...] marker to see scene numbers.</p>';
+    return;
+  }
+  target.innerHTML=beats.map((beat,index)=>{
+    const number=String(index+1).padStart(2,"0");
+    const filename=`scene-${String(index+1).padStart(3,"0")}`;
+    if(!Number.isSafeInteger(beat.source_offset)){
+      return `<div class="shot-index-item is-opening">
+        <span class="shot-index-number">${number}</span>
+        <span class="shot-index-direction">Opening narration · ${escapeHtml(filename)}</span>
+      </div>`;
+    }
+    return `<button type="button" class="shot-index-item" data-source-offset="${beat.source_offset}"
+      aria-label="Go to shot ${number}: ${escapeHtml(beat.direction)}">
+      <span class="shot-index-number">${number}</span>
+      <span class="shot-index-direction">${escapeHtml(filename)} · ${escapeHtml(beat.direction)}</span>
+    </button>`;
+  }).join("");
+  target.querySelectorAll("button[data-source-offset]").forEach(button=>{
+    button.addEventListener("click",()=>jumpToShot(Number(button.dataset.sourceOffset)));
+  });
+}
+function jumpToShot(sourceOffset){
+  const editor=$("script");
+  if(!Number.isSafeInteger(sourceOffset)||sourceOffset<0||sourceOffset>=editor.value.length)
+    return;
+  const marker=editor.value.slice(sourceOffset).match(/^\[(?:SHOT|VISUAL)\s*:[^\]]*\]/i);
+  const end=sourceOffset+(marker?marker[0].length:1);
+  editor.focus();
+  editor.setSelectionRange(sourceOffset,Math.min(end,editor.value.length));
+}
+let shotIndexTimer=null,shotIndexRevision=0;
+function scheduleShotIndexUpdate(){
+  if(shotIndexTimer!==null)clearTimeout(shotIndexTimer);
+  const revision=++shotIndexRevision;
+  shotIndexTimer=setTimeout(async()=>{
+    const script=$("script").value;
+    if(!script.trim()){
+      renderShotIndex([],0);
+      return;
+    }
+    try{
+      const data=await post("/api/preview",{script,pace:1});
+      if(revision!==shotIndexRevision)return;
+      renderShotIndex(data.beats,data.words);
+    }catch(error){
+      if(revision!==shotIndexRevision)return;
+      $("shot-index-count").textContent="Scene numbering unavailable";
+      $("shot-index-list").innerHTML=
+        `<p class="shot-index-empty">${escapeHtml(error.message)}</p>`;
+    }
+  },220);
 }
 function updateSceneProgress(progress){
   if(!progress)return;
@@ -1642,8 +1958,12 @@ function updateDraftStats(){
   if(title)$("project-title").textContent=title[1].trim();
   else $("project-title").textContent="Untitled production";
 }
-$("script").addEventListener("input",updateDraftStats);
+$("script").addEventListener("input",()=>{
+  updateDraftStats();
+  scheduleShotIndexUpdate();
+});
 updateDraftStats();
+scheduleShotIndexUpdate();
 $("preview").onclick=async()=>{
   $("status").textContent="Preparing scene preview…";$("status-stage").textContent="Checking project";
   try{const data=await post("/api/preview",options());showPlan(data);

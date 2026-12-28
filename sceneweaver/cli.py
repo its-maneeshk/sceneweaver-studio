@@ -8,7 +8,13 @@ import time
 from pathlib import Path
 
 from .core import interpret_manuscript, project_name, write_overview
-from .film import FilmBuilder, cleanup_intermediate_files, safe_video_name
+from .film import (
+    RENDER_QUALITY_PRESETS,
+    SUPPORTED_FRAME_RATES,
+    FilmBuilder,
+    cleanup_intermediate_files,
+    safe_video_name,
+)
 from .captions import SubtitleWriter
 from .progress import report_progress
 from .media import VisualProviderError
@@ -42,6 +48,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pace", "--speed", type=float, default=1.0)
     parser.add_argument("--vertical", "--shorts", action="store_true")
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument(
+        "--quality",
+        choices=tuple(RENDER_QUALITY_PRESETS),
+        default="medium",
+        help="render quality preset: preview, low, medium, or high",
+    )
+    parser.add_argument(
+        "--fps", type=int, choices=SUPPORTED_FRAME_RATES, default=30,
+        help="output frame rate",
+    )
+    parser.add_argument(
+        "--threads", type=int, default=0,
+        help="FFmpeg CPU workers; zero lets FFmpeg choose automatically",
+    )
     parser.add_argument(
         "--narration-only", "--voiceover-only",
         action="store_true",
@@ -98,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--pace must be between 0.5 and 2.0.")
     if not 0 <= args.music_volume <= 1:
         raise SystemExit("--music-volume must be between 0 and 1.")
+    if args.threads < 0:
+        raise SystemExit("--threads must be zero (automatic) or a positive integer.")
     if args.no_captions and args.burn_captions:
         raise SystemExit("--burn-captions cannot be used with --no-captions.")
     if args.voiceover and args.rvc_model:
@@ -121,7 +143,10 @@ def main(argv: list[str] | None = None) -> int:
     if not 0 <= args.rvc_index_rate <= 1:
         raise SystemExit("--rvc-index-rate must be between 0 and 1.")
     source = Path(args.manuscript).resolve()
-    plan = interpret_manuscript(source.read_text(encoding="utf-8"))
+    try:
+        plan = interpret_manuscript(source.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
     if not plan.beats:
         raise SystemExit("The manuscript contains no narration.")
 
@@ -132,7 +157,6 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Preview: {overview}")
     if args.preview:
         return 0
-
     cache = Path(args.cache).resolve()
     builder = FilmBuilder(root)
     generated_narration = None
@@ -209,6 +233,16 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
     print("[render] Building the scene timeline and MP4.", flush=True)
+    quality_settings = RENDER_QUALITY_PRESETS[args.quality]
+    width, height = quality_settings["width"], quality_settings["height"]
+    if args.vertical:
+        width, height = height, width
+    print(
+        f"[render] Configuration: {args.quality.title()} · "
+        f"{width}x{height} · {args.fps} fps · "
+        f"{'automatic' if args.threads == 0 else args.threads} CPU workers.",
+        flush=True,
+    )
     try:
         film = builder.build(
             plan,
@@ -226,6 +260,9 @@ def main(argv: list[str] | None = None) -> int:
             subtitles=subtitle_path,
             burn_subtitles=args.burn_captions and subtitle_path is not None,
             caption_style=args.caption_style,
+            quality=args.quality,
+            fps=args.fps,
+            threads=args.threads,
         )
     except VisualProviderError as error:
         raise SystemExit(str(error)) from None

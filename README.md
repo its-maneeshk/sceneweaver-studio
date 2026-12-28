@@ -35,7 +35,9 @@ For automated workflows, use the [CLI guide](docs/FEATURES.md).
 
 ## Capabilities
 
-- Kokoro ONNX local narration with selectable voice and pace.
+- Kokoro ONNX local narration with selectable built-in voices and pace.
+- A clear narration-source choice: fast Kokoro synthesis, installed RVC models,
+  or an existing WAV for the highest level of naturalness and control.
 - Pixabay or Pexels stock search, or generated animated fallback scenes.
 - Landscape and vertical 9:16 renders, with optional music ducking.
 - Optional Whisper-timed 3–6-word SRT/ASS caption chunks; ASS and burned

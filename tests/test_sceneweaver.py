@@ -29,7 +29,13 @@ from sceneweaver.captions import (
     stamp,
     write_karaoke_ass,
 )
-from sceneweaver.film import FilmBuilder, scene_frame_counts, stretch_filter
+from sceneweaver.film import (
+    RENDER_QUALITY_PRESETS,
+    FilmBuilder,
+    assign_local_visuals,
+    scene_frame_counts,
+    stretch_filter,
+)
 from sceneweaver import media
 from sceneweaver import studio_server
 from sceneweaver.studio_server import StudioHandler, StudioServer
@@ -38,6 +44,48 @@ from sceneweaver.voice_conversion import RVCConverter
 
 
 class SceneWeaverCoreTests(unittest.TestCase):
+    def test_numbered_local_visuals_map_to_explicit_shot_numbers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "scene-009.mp4").write_bytes(b"video")
+            (root / "scene-007.png").write_bytes(b"image")
+
+            visuals = assign_local_visuals(root, 10)
+
+            self.assertEqual(len(visuals), 10)
+            self.assertIsNone(visuals[0])
+            self.assertEqual(visuals[6].name, "scene-007.png")
+            self.assertEqual(visuals[8].name, "scene-009.mp4")
+            self.assertIsNone(visuals[9])
+
+    def test_unnumbered_local_visuals_keep_natural_order_assignment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "wide shot.mp4").write_bytes(b"video")
+            (root / "close-up.png").write_bytes(b"image")
+
+            visuals = assign_local_visuals(root, 3)
+
+            self.assertEqual(
+                [path.name if path else None for path in visuals],
+                ["close-up.png", "wide shot.mp4", None],
+            )
+
+    def test_numbered_local_visuals_reject_ambiguous_mappings(self):
+        cases = (
+            (("scene-007.mp4", "other.mp4"), 10, "Do not mix numbered"),
+            (("scene-007.mp4", "scene-7.png"), 10, "More than one"),
+            (("scene-000.mp4",), 10, "1 or higher"),
+            (("scene-011.mp4",), 10, "only 10 shots"),
+        )
+        for filenames, scene_count, message in cases:
+            with self.subTest(filenames=filenames), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for filename in filenames:
+                    (root / filename).write_bytes(b"visual")
+                with self.assertRaisesRegex(ValueError, message):
+                    assign_local_visuals(root, scene_count)
+
     def test_hardware_status_reports_a_stable_preflight_shape(self):
         status = studio_server.hardware_status()
         self.assertIn(status["classification"], {
@@ -60,6 +108,31 @@ class SceneWeaverCoreTests(unittest.TestCase):
         self.assertNotIn("stream_loop", filter_text)
         self.assertIn("3.0000", filter_text)
         self.assertIn("tpad=stop_mode=clone", stretch_filter(None, 0.45))
+
+    def test_quality_fps_and_worker_settings_reach_ffmpeg_encode(self):
+        builder = FilmBuilder(Path("."), ffmpeg="ffmpeg")
+        with patch("sceneweaver.film.subprocess.run") as run:
+            builder._make_generated_clip(
+                Path("output.mp4"), 1280, 720, 24, 1, "test",
+                fps=24, threads=3, quality_settings=RENDER_QUALITY_PRESETS["low"],
+            )
+        command = run.call_args.args[0]
+        self.assertIn("color=c=0x1f3657:s=1280x720:r=24", command)
+        self.assertEqual(command[command.index("-r") + 1], "24")
+        self.assertEqual(command[command.index("-threads") + 1], "3")
+        self.assertEqual(command[command.index("-preset") + 1], "fast")
+        self.assertEqual(command[command.index("-crf") + 1], "24")
+
+    def test_render_settings_are_validated_before_work_starts(self):
+        builder = FilmBuilder(Path("."), ffmpeg="ffmpeg")
+        plan = ProductionPlan("Validation", [Beat("scene", "words")])
+        for kwargs, message in (
+            ({"quality": "ultra"}, "render quality"),
+            ({"fps": 25}, "Frame rate"),
+            ({"threads": -1}, "CPU workers"),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, message):
+                builder.build(plan, Path("output"), Path("cache"), **kwargs)
 
     def test_stock_clip_render_does_not_repeat_short_source(self):
         builder = FilmBuilder(Path("."), ffmpeg="ffmpeg")
@@ -233,11 +306,122 @@ class SceneWeaverCoreTests(unittest.TestCase):
         self.assertEqual(plan.beats[0].direction, "northern lights over snow")
         self.assertIn("[PAUSE]", plan.beats[0].words)
 
+    def test_parser_offsets_match_numbered_shot_markers(self):
+        source = (
+            "\ufeffTITLE: Editor Index\n\n"
+            "Opening narration.\n\n"
+            "[SHOT: first visual]\nFirst narration.\n\n"
+            "[SHOT: unfinished visual]\n\n"
+            "[SHOT: final visual]\nFinal narration."
+        )
+
+        plan = interpret_manuscript(source)
+
+        self.assertEqual(len(plan.beats), 3)
+        self.assertIsNone(plan.beats[0].source_offset)
+        self.assertEqual(
+            plan.beats[1].source_offset,
+            source.index("[SHOT: first visual]"),
+        )
+        self.assertEqual(
+            plan.beats[2].source_offset,
+            source.index("[SHOT: final visual]"),
+        )
+
     def test_existing_visual_marker_remains_compatible(self):
         plan = interpret_manuscript(
             "TITLE: Legacy Script\n[VISUAL: old visual cue]\nNarration."
         )
         self.assertEqual(plan.beats[0].direction, "old visual cue")
+
+    def test_shot_visual_type_directives_are_parsed_as_metadata(self):
+        plan = interpret_manuscript(
+            "TITLE: Typed Visuals\n"
+            "[SHOT: a three-step process diagram]\n"
+            "Explain the process.\n"
+            "[SHOT: type=image; a close-up of a seedling]\n"
+            "The seedling grows."
+        )
+        self.assertEqual(plan.beats[0].visual_type, "auto")
+        self.assertEqual(plan.beats[0].direction, "a three-step process diagram")
+        self.assertEqual(plan.beats[0].words, "Explain the process.")
+        self.assertEqual(plan.beats[1].visual_type, "image")
+        self.assertEqual(plan.beats[1].direction, "a close-up of a seedling")
+
+    def test_unknown_shot_visual_type_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported shot visual type"):
+            interpret_manuscript(
+                "[SHOT: type=alien; something]\nNarration."
+            )
+
+    def test_manim_directive_reports_removed_support(self):
+        with self.assertRaisesRegex(ValueError, "Manim support has been removed"):
+            interpret_manuscript(
+                "[SHOT: type=manim; a timeline]\nExplain the timeline."
+            )
+
+    def test_film_builder_routes_sparse_numbered_video_to_exact_shot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            audio = root / "voice.wav"
+            with wave.open(str(audio), "wb") as stream:
+                stream.setnchannels(1)
+                stream.setsampwidth(2)
+                stream.setframerate(24000)
+                stream.writeframes(b"\0\0" * 24000)
+            visuals = root / "visuals"
+            visuals.mkdir()
+            local_video = visuals / "scene-002.mp4"
+            local_video.write_bytes(b"test video")
+            plan = ProductionPlan("Sparse Local Route", [
+                Beat("a sunrise", "First scene.", "image"),
+                Beat("a spacecraft over Earth", "Second scene.", "image"),
+                Beat("a quiet forest", "Third scene.", "image"),
+            ])
+
+            def write_clip(_source, target, *_args, **_kwargs):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"rendered clip")
+
+            def write_generated(target, *_args, **_kwargs):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"generated clip")
+
+            process = SimpleNamespace(stdout=io.StringIO(), wait=Mock(return_value=0))
+            with patch.object(FilmBuilder, "_mix_audio", return_value=audio), \
+                    patch("sceneweaver.film.visual_duration", return_value=1.0), \
+                    patch.object(
+                        FilmBuilder, "_make_local_clip", side_effect=write_clip,
+                    ) as make_local, patch.object(
+                        FilmBuilder, "_make_generated_clip",
+                        side_effect=write_generated,
+                    ) as make_generated, patch.object(
+                        FilmBuilder, "_join_clips",
+                        return_value=root / "picture-track.mp4",
+                    ), patch(
+                        "sceneweaver.film.subprocess.Popen", return_value=process,
+                    ), patch("sceneweaver.film.search_stock_cue", return_value=None), \
+                    patch("sceneweaver.film.report_progress"):
+                FilmBuilder(root).build(
+                    plan,
+                    root / "render",
+                    root / "cache",
+                    provider="none",
+                    voice_track=audio,
+                    scene_durations=[1 / 3, 1 / 3, 1 / 3],
+                    visuals_dir=visuals,
+                )
+
+            self.assertEqual(make_local.call_args.args[0], local_video)
+            self.assertEqual(make_generated.call_count, 2)
+            manifest = json.loads(
+                (root / "render" / "media_manifest.json").read_text(
+                    encoding="utf-8"))
+            self.assertEqual(
+                [item["provider"] for item in manifest],
+                ["generated", "local", "generated"],
+            )
+            self.assertEqual(manifest[1]["local_visual"], "scene-002.mp4")
 
     def test_project_name_is_safe(self):
         self.assertEqual(project_name("  Why: The / Ocean? "), "Why-The-Ocean")
@@ -372,11 +556,18 @@ class SceneWeaverCoreTests(unittest.TestCase):
                     "--voiceover", str(voiceover),
                     "--no-captions",
                     "--provider", "none",
+                    "--quality", "high",
+                    "--fps", "60",
+                    "--threads", "4",
                 ])
                 console.flush()
                 output = captured.getvalue().decode("utf-8")
+                render_kwargs = film_builder.return_value.build.call_args.kwargs
             console.close()
             self.assertEqual(result, 0)
+            self.assertEqual(render_kwargs["quality"], "high")
+            self.assertEqual(render_kwargs["fps"], 60)
+            self.assertEqual(render_kwargs["threads"], 4)
             self.assertIn("Production:", output)
             self.assertIn("नमस्ते.mp4", output)
 
@@ -993,6 +1184,60 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertEqual(result["beats"][0]["local_visual"], "scene-1.png")
         self.assertEqual(result["beats"][0]["visual_fit"], "held")
 
+    def test_preview_maps_sparse_numbered_visuals_to_shot_numbers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            visuals = Path(directory) / "visuals"
+            visuals.mkdir()
+            (visuals / "scene-007.mp4").write_bytes(b"video")
+            directions = [
+                "a three-step process diagram",
+                "a sunrise over a quiet lake",
+                "a person walking in a city",
+                "a forest after rain",
+                "a close-up of a leaf",
+                "a wide mountain view",
+                "a spacecraft beside Earth",
+            ]
+            script = "TITLE: Sparse Visuals\n" + "".join(
+                f"[SHOT: {'type=image; ' if index == 6 else ''}{direction}]\n"
+                f"Narration for shot {index + 1}.\n"
+                for index, direction in enumerate(directions)
+            )
+            body = json.dumps({
+                "script": script,
+                "visuals_dir": str(visuals),
+            })
+            with patch.object(studio_server, "visual_duration", return_value=1.0):
+                status, _, content = self.request(
+                    "POST", "/api/preview", body,
+                    {"Content-Type": "application/json",
+                     "Host": f"127.0.0.1:{self.port}"})
+
+        result = json.loads(content)
+        self.assertEqual(status, 200)
+        self.assertIsNone(result["beats"][0]["local_visual"])
+        self.assertEqual(result["beats"][6]["local_visual"], "scene-007.mp4")
+        self.assertEqual(result["beats"][6]["visual_source"], "scene-007.mp4")
+        self.assertEqual(
+            result["beats"][6]["source_offset"],
+            script.index("[SHOT: type=image; a spacecraft beside Earth]"),
+        )
+
+    def test_preview_rejects_removed_manim_directive(self):
+        body = json.dumps({
+            "script": (
+                "TITLE: Removed Visual Provider\n"
+                "[SHOT: type=manim; a three-step process diagram]\n"
+                "Explain the process."
+            ),
+        })
+        status, _, content = self.request(
+            "POST", "/api/preview", body,
+            {"Content-Type": "application/json",
+             "Host": f"127.0.0.1:{self.port}"})
+        self.assertEqual(status, 400)
+        self.assertIn(b"Manim support has been removed", content)
+
     def test_api_config_lists_installed_local_voice_models(self):
         status, _, content = self.request("GET", "/api/config")
         self.assertEqual(status, 200)
@@ -1001,6 +1246,31 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertIn("providers", config)
         self.assertFalse(any("key" in key.casefold() for key in config))
         self.assertNotIn("api_key", content.decode("utf-8").casefold())
+
+    def test_studio_exposes_voice_source_choices(self):
+        status, _, content = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        page = content.decode("utf-8")
+        self.assertIn('id="voice-source"', page)
+        self.assertIn("Installed RVC model", page)
+        self.assertIn("Existing WAV", page)
+        self.assertIn('id="quality"', page)
+        self.assertIn('id="render-fps"', page)
+        self.assertIn('id="render-threads"', page)
+        self.assertIn('id="settings-quality"', page)
+        self.assertIn('role="tooltip"', page)
+        self.assertNotIn("manim", page.casefold())
+        self.assertIn('id="manuscript-guide"', page)
+        self.assertIn('id="shot-index-list"', page)
+        self.assertIn("scene-001", page)
+        self.assertIn("source_offset", page)
+        self.assertIn("scene-007.mp4", page)
+        self.assertIn('id="music-config" hidden', page)
+        self.assertIn('id="caption-config" hidden', page)
+        self.assertIn('id="burn-setting"', page)
+        self.assertIn('$("music-config").hidden=!$("music").value.trim()', page)
+        self.assertIn('$("caption-config").hidden=!captionsEnabled', page)
+        self.assertIn('id="settings-caption-config" hidden', page)
 
     def test_storage_cleanup_is_blocked_while_render_runs(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1241,6 +1511,38 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn(b"Caption highlight must be enabled or disabled", content)
 
+    def test_render_rejects_invalid_render_configuration(self):
+        for settings, expected in (
+            ({"quality": "ultra"}, b"render quality"),
+            ({"fps": 25}, b"Frame rate"),
+            ({"threads": -1}, b"CPU workers"),
+        ):
+            with self.subTest(settings=settings):
+                body = json.dumps({
+                    "script": "TITLE: Invalid Render Settings\nA short scene.",
+                    **settings,
+                })
+                status, _, content = self.request(
+                    "POST", "/api/render", body,
+                    {"Content-Type": "application/json",
+                     "Host": f"127.0.0.1:{self.port}"})
+                self.assertEqual(status, 400)
+                self.assertIn(expected, content)
+
+    def test_render_rejects_removed_manim_directive(self):
+        script = (
+            "TITLE: Manim Render\n"
+            "[SHOT: type=manim; a timeline]\n"
+            "Explain the timeline."
+        )
+        body = json.dumps({"script": script})
+        status, _, content = self.request(
+            "POST", "/api/render", body,
+            {"Content-Type": "application/json",
+             "Host": f"127.0.0.1:{self.port}"})
+        self.assertEqual(status, 400)
+        self.assertIn(b"Manim support has been removed", content)
+
     def test_hindi_render_passes_language_and_voice_to_cli(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -1263,6 +1565,9 @@ class LocalStudioRoutesTests(unittest.TestCase):
                     "script": "TITLE: Hindi Audio\nएक छोटा दृश्य।",
                     "language": "hi",
                     "voice": "hf_alpha",
+                    "quality": "low",
+                    "fps": 60,
+                    "threads": 3,
                     "captions": False,
                     "caption_highlight": False,
                     "no_cache": True,
@@ -1277,6 +1582,9 @@ class LocalStudioRoutesTests(unittest.TestCase):
                 command = captured_commands[0]
                 self.assertEqual(command[command.index("--language") + 1], "hi")
                 self.assertEqual(command[command.index("--voice") + 1], "hf_alpha")
+                self.assertEqual(command[command.index("--quality") + 1], "low")
+                self.assertEqual(command[command.index("--fps") + 1], "60")
+                self.assertEqual(command[command.index("--threads") + 1], "3")
                 self.assertEqual(
                     captured_environments[0]["PEXELS_API_KEY"],
                     "render-only-test-key",

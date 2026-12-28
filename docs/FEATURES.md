@@ -38,6 +38,9 @@ python -m sceneweaver.cli MANUSCRIPT
   --pace 1.0
   --vertical
   --preview
+  --quality preview|low|medium|high
+  --fps 24|30|60
+  --threads 0
   --burn-captions
   --caption-style clean|compact
   --no-caption-highlight
@@ -66,6 +69,23 @@ selects a smaller, denser preset; `clean` is the default.
 `--no-captions` skips transcription; `--burn-captions` burns the styled ASS
 into the MP4 and also retains sidecar subtitle files. Burning is off by
 default. Leave it off to keep subtitles as separate SRT/ASS files.
+Rendering quality maps to FFmpeg output presets: Preview (480p), Low (720p),
+Medium (1080p), and High (4K). The Studio saves these settings with its local
+preferences and saved drafts. Frame rate defaults to 30 fps; 24 and 60 fps are
+also available. CPU workers defaults to 0, allowing FFmpeg to choose
+automatically; a positive value sets the encoder worker count. Higher output
+resolutions, frame rates, and worker counts can increase render time or resource
+use.
+
+### Shot visual directives
+
+`[SHOT: ...]` describes the scene; local files map to scene numbers and the
+selected provider supplies visuals for unmapped scenes. Existing
+`[SHOT: type=image; ...]` markers remain accepted and use that same visual
+selection behavior. Manim rendering has been removed; old `type=manim` markers
+now produce an actionable error and should be changed to a regular
+`[SHOT: ...]` marker or `type=image`.
+
 If CUDA is unavailable, missing libraries such as `libcublas.so.12`, or a GPU
 error occurs, Whisper retries on CPU; RVC also retries on CPU when CUDA
 conversion fails. If CPU Whisper cannot complete, the render continues without
@@ -118,10 +138,22 @@ acronyms phonetically in Devanagari when relying on local synthesis.
 
 ## Local visuals and timing
 
-The studio's local media folder field and CLI `--visuals-dir` accept a folder
-containing one image or video per scene. Files are assigned in natural filename
-order (`scene-1.png`, `scene-2.mp4`, etc.); local files take priority and
-unmatched scenes continue using the selected stock/generated fallback.
+The studio's local media folder field and CLI `--visuals-dir` accept image and
+video files. For direct shot mapping, name every supported media file
+`scene-<number>.<extension>`, such as `scene-007.mp4` or `scene-009.png`.
+Numbers are one-based manuscript scene positions, duplicate numbers and numbers
+past the manuscript's scene count are rejected, and gaps are allowed: an
+unmapped scene uses its selected visual provider or fallback. A local video or
+image can therefore be assigned directly to a `type=image` shot while unmapped
+scenes use the selected provider.
+
+Do not mix numbered and unnumbered supported media in the same folder. When
+there are no numbered files, unnumbered files retain legacy sequential
+assignment in natural filename order starting at scene 1. Text before the
+first `[SHOT: ...]` marker becomes an opening scene and counts as scene 1;
+otherwise each marker starts the next scene. Local files take priority for
+their assigned scene; unmapped scenes use the selected visual provider.
+
 Still images are held for their scene's voiced duration. Short videos are
 slowed/stretch-extended with clean frame cloning so they fill
 the scene instead of repeating tightly; long videos are trimmed. The storyboard

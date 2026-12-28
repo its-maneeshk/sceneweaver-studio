@@ -74,11 +74,15 @@ in your preferred workflow if they do not fit.
 
 1. Extract the generated clips into a folder, for example
    `D:\Media\Why Small Gardens Matter\`. The expected filenames are
-   `scene-001.mp4`, `scene-002.mp4`, and so on.
+   `scene-001.mp4`, `scene-002.mp4`, and so on. The number is the one-based
+   manuscript scene number, so sparse clips such as `scene-007.mp4` map directly
+   to scene 7.
 2. Start SceneWeaver locally with `python -m sceneweaver.studio_server`.
 3. In **Create Video**, import or enter the same manuscript. Set **Local media
-   folder** to the extracted folder path. Local files map to manuscript beats
-   in natural filename order and take priority over other providers.
+   folder** to the extracted folder path. Numbered local files map directly to
+   their manuscript scene numbers and take priority over other providers;
+   missing scene numbers continue to the selected fallback. Keep all supported
+   media in that folder numbered, and do not mix numbered and unnumbered files.
 4. Preview the storyboard, choose the local fallback for any missing cloud
    clip, and render. SceneWeaver slows and stretch-extends clips that are shorter
    than the voiced scene instead of tight looping, and trims clips that are longer.
@@ -124,9 +128,9 @@ provider unless you are comfortable with its processing and retention terms.
 - **Colab disconnected or reset:** files in `/content` are temporary. Mount
   Drive and place `OUTPUT_DIR` there before generating, or download completed
   clips before ending the session.
-- **Wrong clip assigned to a scene:** use zero-padded numeric names such as
-  `scene-001.mp4`; remove unrelated files from the visuals folder. SceneWeaver
-  uses natural filename ordering.
+- **Wrong clip assigned to a scene:** make sure each file uses the correct
+  one-based name such as `scene-007.mp4` for scene 7. Remove duplicate numbered
+  files and unnumbered supported media from a numbered folder.
 - **One or more shots have no generated clip:** keep those clips absent so the
   selected fallback can fill the unmatched scenes.
 

@@ -12,6 +12,8 @@ from pathlib import Path
 class Beat:
     direction: str
     words: str
+    visual_type: str = "auto"
+    source_offset: int | None = None
 
 
 @dataclass
@@ -22,7 +24,9 @@ class ProductionPlan:
 
 
 def interpret_manuscript(source: str) -> ProductionPlan:
+    original_source = source
     source = source.lstrip("\ufeff")
+    source_offset_base = len(original_source) - len(source)
     title_match = re.search(
         r"^\s*(?:#+\s*)?TITLE\s*:\s*(.+?)\s*$",
         source,
@@ -30,22 +34,53 @@ def interpret_manuscript(source: str) -> ProductionPlan:
     )
     title = title_match.group(1).strip() if title_match else "Untitled"
     if title_match:
+        source_offset_base += title_match.end()
         source = source[title_match.end():]
 
-    chunks = re.split(r"\[(?:SHOT|VISUAL)\s*:\s*(.*?)\]", source,
-                      flags=re.IGNORECASE | re.DOTALL)
+    marker_pattern = re.compile(
+        r"\[(?:SHOT|VISUAL)\s*:\s*(.*?)\]",
+        re.IGNORECASE | re.DOTALL,
+    )
+    markers = list(marker_pattern.finditer(source))
+    chunks = marker_pattern.split(source)
     beats: list[Beat] = []
     introduction = clean_words(chunks[0])
-    if introduction and len(chunks) == 1:
+    if introduction:
         beats.append(Beat(title, introduction))
-    elif introduction:
-        beats.append(Beat(title, introduction))
-    for position in range(1, len(chunks) - 1, 2):
-        direction = chunks[position].strip() or title
-        words = clean_words(chunks[position + 1])
+    for index, marker in enumerate(markers):
+        direction, visual_type = parse_visual_directive(
+            chunks[index * 2 + 1], title)
+        words = clean_words(chunks[index * 2 + 2])
         if words:
-            beats.append(Beat(direction, words))
+            beats.append(Beat(
+                direction,
+                words,
+                visual_type,
+                source_offset=source_offset_base + marker.start(),
+            ))
     return ProductionPlan(title=title, beats=beats, source=source)
+
+
+def parse_visual_directive(value: str, fallback: str) -> tuple[str, str]:
+    value = value.strip()
+    directive = re.match(
+        r"^type\s*=\s*(image|auto)\s*;\s*(.*)$",
+        value,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if directive:
+        visual_type = directive.group(1).casefold()
+        direction = directive.group(2).strip()
+        return direction or fallback, visual_type
+    unknown = re.match(r"^type\s*=\s*([^;\s]+)\s*;", value, re.IGNORECASE)
+    if unknown:
+        if unknown.group(1).casefold() == "manim":
+            raise ValueError(
+                "Manim support has been removed. Use type=image or leave the "
+                "shot untagged to use the selected visual provider."
+            )
+        raise ValueError(f"Unsupported shot visual type: {unknown.group(1)}.")
+    return value or fallback, "auto"
 
 
 def clean_words(text: str) -> str:

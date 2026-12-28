@@ -22,7 +22,9 @@ from urllib.parse import quote, unquote, urlparse
 from .core import interpret_manuscript
 from .film import (
     IMAGE_EXTENSIONS,
-    list_local_visuals,
+    RENDER_QUALITY_PRESETS,
+    SUPPORTED_FRAME_RATES,
+    assign_local_visuals,
     visual_duration,
     visual_fit_mode,
 )
@@ -239,6 +241,15 @@ class StudioHandler(BaseHTTPRequestHandler):
     server_version = "SceneWeaverStudio/1.0"
 
     @staticmethod
+    def _reusable_shot(entry: dict) -> str:
+        visual_type = entry.get("visual_type", "auto")
+        directive = f"type={visual_type}; " if visual_type == "image" else ""
+        return (
+            f"[SHOT: {directive}{entry.get('direction', 'scene visual')}]\n"
+            f"{entry.get('words', '')}".strip()
+        )
+
+    @staticmethod
     def _projects() -> list[dict]:
         root = (ROOT / "productions").resolve()
         if not root.is_dir():
@@ -297,12 +308,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "reusable_script": "\n\n".join([
                     f"TITLE: {directory.name}",
                     *[
-                        (
-                            f"[SHOT: {entry.get('direction', 'scene visual')}]\n"
-                            f"{entry.get('words', '')}".strip()
-                        )
-                        for entry in manifest
-                        if isinstance(entry, dict)
+                        StudioHandler._reusable_shot(entry)
+                        for entry in manifest if isinstance(entry, dict)
                     ],
                 ]),
                 "videos": [
@@ -715,7 +722,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "Pace must be a number."})
         if not math.isfinite(pace) or not 0.5 <= pace <= 2:
             return self._json(400, {"error": "Pace must be between 0.5 and 2.0."})
-        visuals = list_local_visuals(visuals_dir)
+        visuals = assign_local_visuals(visuals_dir, len(plan.beats))
         beats = []
         total_words = 0
         for index, beat in enumerate(plan.beats):
@@ -725,7 +732,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             estimated_duration = (
                 words * 60 / (150 * pace) + pause_count * 0.42
             )
-            local = visuals[index] if index < len(visuals) else None
+            local = visuals[index]
+            if local:
+                visual_source = local.name
+            else:
+                visual_source = "Selected provider or animated fallback"
             source_duration = visual_duration(local) if local else None
             fit_mode = (
                 visual_fit_mode(
@@ -738,6 +749,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             total_words += words
             beats.append({
                 "direction": beat.direction,
+                "visual_type": beat.visual_type,
+                "source_offset": beat.source_offset,
+                "visual_source": visual_source,
                 "words": beat.words,
                 "word_count": words,
                 "estimated_duration": round(estimated_duration, 2),
@@ -754,6 +768,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         })
 
     def start_render(self, data: dict, text: str):
+        try:
+            plan = interpret_manuscript(text)
+        except ValueError as error:
+            return self._json(400, {"error": str(error)})
         language = data.get("language", "en")
         if not isinstance(language, str) or language not in {"en", "hi", "ne"}:
             return self._json(400, {"error": "Choose English, Hindi, or Nepali audio."})
@@ -775,6 +793,19 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "Pace must be between 0.5 and 2.0."})
         if not math.isfinite(volume) or not 0 <= volume <= 1:
             return self._json(400, {"error": "Music level must be between 0 and 1."})
+        quality = data.get("quality", "medium")
+        if not isinstance(quality, str) or quality not in RENDER_QUALITY_PRESETS:
+            return self._json(400, {
+                "error": "Choose preview, low, medium, or high render quality."
+            })
+        fps = data.get("fps", 30)
+        if type(fps) is not int or fps not in SUPPORTED_FRAME_RATES:
+            return self._json(400, {"error": "Frame rate must be 24, 30, or 60 fps."})
+        threads = data.get("threads", 0)
+        if type(threads) is not int or threads < 0:
+            return self._json(400, {
+                "error": "CPU workers must be zero (automatic) or a positive integer."
+            })
         provider = data.get("provider", "auto")
         if not isinstance(provider, str) or provider not in {
             "auto", "pixabay", "pexels", "none", "local",
@@ -809,9 +840,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "Local visuals path must be text."})
         if visuals_dir:
             try:
-                list_local_visuals(visuals_dir)
+                visuals = assign_local_visuals(visuals_dir, len(plan.beats))
             except (OSError, ValueError) as error:
                 return self._json(400, {"error": str(error)})
+        else:
+            visuals = [None] * len(plan.beats)
         voiceover = data.get("voiceover", "")
         if not isinstance(voiceover, str):
             return self._json(400, {"error": "Voiceover path must be text."})
@@ -856,6 +889,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             "--whisper-model", whisper_model,
             "--caption-style", caption_style,
             "--music-volume", str(volume),
+            "--quality", quality,
+            "--fps", str(fps),
+            "--threads", str(threads),
         ]
         if visuals_dir:
             command.extend([
@@ -878,7 +914,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             command.append("--burn-captions")
         if data.get("no_cache"):
             command.append("--no-cache")
-
         with JOBS_LOCK:
             if any(job["status"] == "running" for job in JOBS.values()):
                 return self._json(409, {"error": "A render is already running."})
