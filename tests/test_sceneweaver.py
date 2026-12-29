@@ -1151,7 +1151,7 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertIn(b'data-tab="projects"', content)
         self.assertIn(b'data-tab="settings"', content)
         self.assertIn(b"What will you create?", content)
-        self.assertIn(b"v5.9.3", content)
+        self.assertIn(b"v7.6.3", content)
         self.assertIn(b'id="home-project-list"', content)
         self.assertIn(b'id="home-process-title"', content)
         self.assertIn(b"Recent videos", content)
