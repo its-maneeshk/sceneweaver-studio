@@ -13,7 +13,7 @@ from pathlib import Path
 from http.client import HTTPConnection
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from sceneweaver import speech
 from sceneweaver.core import (
@@ -779,6 +779,24 @@ class MediaProviderTests(unittest.TestCase):
                     media._cloud_image(
                         "mountain", Path(directory), "pollinations")
 
+    def test_pollinations_payment_required_error_explains_next_steps(self):
+        error = HTTPError(
+            "https://image.pollinations.ai/prompt/test",
+            402,
+            "Payment Required",
+            hdrs=None,
+            fp=None,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(media, "_download", side_effect=error):
+                with self.assertRaises(media.VisualProviderError) as raised:
+                    media._cloud_image(
+                        "mountain", Path(directory), "pollinations")
+        self.assertIn("HTTP 402 (Payment Required)", str(raised.exception))
+        self.assertIn("credits, or billing", str(raised.exception))
+        self.assertIn("Simple visuals, stock, or local visuals", str(raised.exception))
+        self.assertNotIn("temporarily unavailable", str(raised.exception))
+
     @patch.dict("os.environ", {"PIXABAY_API_KEY": "", "PEXELS_API_KEY": ""})
     def test_auto_provider_uses_generated_fallback_without_keys(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1262,6 +1280,7 @@ class LocalStudioRoutesTests(unittest.TestCase):
         self.assertNotIn("manim", page.casefold())
         self.assertIn('id="manuscript-guide"', page)
         self.assertIn('id="shot-index-list"', page)
+        self.assertIn('id="shot-index-search"', page)
         self.assertIn("scene-001", page)
         self.assertIn("source_offset", page)
         self.assertIn("scene-007.mp4", page)

@@ -24,7 +24,9 @@ Narration for this shot. [PAUSE] Then the next sentence.
 `[SHOT: ...]` or `[VISUAL: ...]` defines a visual beat. Text before the first
 shot becomes an opening beat. `[PAUSE]` adds a short gap to the spoken
 narration. Markdown formatting and common title/description metadata are
-cleaned from narration.
+cleaned from narration. The Studio's shot index follows the same scene order;
+for long manuscripts, search it by scene number or direction and click a result
+to jump to that marker.
 
 ## CLI options
 
@@ -95,7 +97,10 @@ or no clip matches, Simple visuals (animated generated scenery) is used instead.
 Pollinations and Hugging Face return generated images, which are kept in the
 media cache and animated into scene clips locally. These services receive the
 scene prompt. If a selected image provider fails, the render stops with an
-actionable error rather than silently using Simple visuals. In the Studio,
+actionable error rather than silently using Simple visuals. A Pollinations
+HTTP 402 is a payment/access rejection, not an ordinary temporary outage; check
+the provider's current access requirements or switch to Simple visuals, stock,
+or local media. In the Studio,
 provider keys can be entered in password fields for one render; they are not
 stored in browser preferences. Google Colab is a manual CLI workflow described in
 `docs/INSTALL.md`; the local studio does not dispatch full remote render jobs.

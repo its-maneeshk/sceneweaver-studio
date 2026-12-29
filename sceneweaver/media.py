@@ -193,6 +193,14 @@ def _cloud_image(cue: str, cache: Path, provider: str,
         except (OSError, ValueError, TimeoutError) as error:
             status = getattr(error, "code", None)
             status_detail = f" (HTTP {status})" if status else ""
+            if status == 402:
+                raise VisualProviderError(
+                    "Pollinations.ai rejected this image request with HTTP 402 "
+                    "(Payment Required). The provider may require account access, "
+                    "credits, or billing for this request. Check your Pollinations "
+                    "access or switch to Simple visuals, stock, or local visuals; "
+                    "retrying without changing access may fail again."
+                ) from error
             raise VisualProviderError(
                 "Pollinations.ai could not generate this scene image"
                 f"{status_detail}. The provider may be temporarily unavailable; "
